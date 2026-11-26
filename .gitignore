@@ -1,0 +1,26 @@
+# Bog'liqliklar va build
+node_modules/
+dist/
+dist-ssr/
+
+# Maxfiy sozlamalar — hech qachon commit qilinmaydi
+.env
+.env.*
+!.env.example
+
+# Lokal bazalar
+*.db
+*.db-journal
+
+# Generatsiya qilinadigan kod
+sharshara-backend/src/generated/
+
+# Loglar va tizim fayllari
+*.log
+.DS_Store
+Thumbs.db
+
+# Claude Code lokal sozlamalari (launch.json umumiy, qolgani shaxsiy)
+.claude/*
+!.claude/launch.json
+sharshara-frontend/.claude/
