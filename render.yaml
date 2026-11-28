@@ -17,19 +17,12 @@ services:
         value: 0.0.0.0
       - key: JWT_SECRET
         generateValue: true
-      # Turso ma'lumotlar bazasi (libsql://...turso.io) va tokeni — Render panelida qo'lda kiritiladi
+      # Demo rejim: SQLite fayl server ichida. Server qayta ishga tushsa, baza menyu bilan qayta yaratiladi.
+      # Doimiy saqlash kerak bo'lsa: Turso'dagi libsql:// manzil va DATABASE_AUTH_TOKEN qo'ying.
       - key: DATABASE_URL
-        sync: false
-      - key: DATABASE_AUTH_TOKEN
-        sync: false
-      # Vercel'dagi sayt manzili, masalan https://sharsharachoyxonasi.vercel.app
+        value: file:./prod.db
       - key: CORS_ORIGIN
-        sync: false
-      # Birinchi ishga tushishda yaratiladigan yagona admin (keyin qolgan xodimlarni admin paneldan qo'shasiz)
-      - key: ADMIN_PHONE
-        sync: false
-      - key: ADMIN_NAME
-        sync: false
-      # Admin paroli — kamida 10 belgi
+        value: https://sharsharachoyxonasi.vercel.app
+      # Xodimlar paroli — Render o'zi tasodifiy yaratadi (Render panelida Environment bo'limida ko'rinadi)
       - key: SEED_PASSWORD
-        sync: false
+        generateValue: true
