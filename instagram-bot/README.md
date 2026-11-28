@@ -1,0 +1,41 @@
+# Instagram AI-bot
+
+Instagram Direct'ga kelgan xabarlarga Gemini (Google AI) orqali avtomatik javob beradi.
+Tashqi kutubxonasiz, Node 20+ da ishlaydi. Narxi: $0 (Render bepul tarif + Gemini bepul tarif).
+
+## Nima qiladi
+- Mijoz qaysi tilda yozsa (o'zbekcha / ruscha), shu tilda qisqa javob beradi.
+- Faqat `bilim.md` dagi ma'lumotlarga tayanadi — narx, manzilni o'ylab topmaydi.
+- Har bir mijoz bilan oxirgi 12 ta xabarni eslab qoladi.
+- Admin o'zi mijozga yozsa, bot o'sha mijozga 12 soat jim turadi (`HUMAN_PAUSE_HOURS`).
+- Gemini ishlamay qolsa: "Admin tez orada javob beradi" deb yozadi.
+
+## Sozlamalar (Render → Environment)
+| O'zgaruvchi | Qayerdan olinadi |
+|---|---|
+| `VERIFY_TOKEN` | Render o'zi yaratadi. Meta webhook sozlamasidagi "Verify token"ga ham shuni yozasiz |
+| `APP_SECRET` | Meta for Developers → ilovangiz → Instagram → API setup → **Instagram app secret** |
+| `IG_ACCESS_TOKEN` | Meta for Developers → Instagram → API setup → akkauntingiz yonida **Generate token** |
+| `GEMINI_API_KEY` | aistudio.google.com → **Get API key** |
+| `GEMINI_MODEL` | Ixtiyoriy, standart: `gemini-flash-latest` |
+
+## O'rnatish tartibi
+1. Instagram akkaunt **Professional** (Business yoki Creator) bo'lsin: Instagram → Sozlamalar → Akkaunt turi.
+2. Meta for Developers'da ilova yarating, foydalanish holati: **"Manage messaging & content on Instagram"**.
+   Instagram akkauntingizni qo'shing va token yarating.
+3. Render: Blueprints → shu repozitoriy → `instagram-ai-bot` xizmati. So'ralgan maxfiy qiymatlarni kiriting.
+4. Meta'da webhook: Callback URL `https://<render-manzil>.onrender.com/webhook`, Verify token = Render'dagi `VERIFY_TOKEN`,
+   `messages` maydoniga obuna bo'ling.
+5. Boshqa akkauntdan Direct'ga yozib sinab ko'ring.
+
+## Lokal ishga tushirish
+```
+cd instagram-bot
+set PORT=3000 && npm start
+```
+Sog'lig'ini tekshirish: `http://localhost:3000/health` → `ok`.
+
+## Cheklovlar
+- Render bepul tarifda server uzoq jim tursa uxlaydi — birinchi javob ~1 daqiqa kechikishi mumkin.
+- Gemini bepul tarifi kunlik so'rovlar soni bilan cheklangan.
+- Suhbat tarixi xotirada saqlanadi — server qayta ishga tushsa tozalanadi.

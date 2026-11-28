@@ -1,0 +1,14 @@
+{
+  "name": "instagram-ai-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Instagram Direct xabarlariga Gemini orqali avtomatik javob beradigan bot",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

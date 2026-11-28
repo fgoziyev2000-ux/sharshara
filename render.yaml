@@ -26,3 +26,29 @@ services:
       # Xodimlar paroli — Render o'zi tasodifiy yaratadi (Render panelida Environment bo'limida ko'rinadi)
       - key: SEED_PASSWORD
         generateValue: true
+
+  # Instagram Direct xabarlariga AI javob beradigan bot (instagram-bot/README.md)
+  - type: web
+    name: instagram-ai-bot
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: instagram-bot
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: GEMINI_MODEL
+        value: gemini-flash-latest
+      # Render o'zi tasodifiy so'z yaratadi — uni Meta'dagi webhook sozlamasiga ham yozasiz
+      - key: VERIFY_TOKEN
+        generateValue: true
+      # Quyidagilarni Render so'raydi — o'zingiz qo'yasiz (maxfiy, git'ga yozilmaydi)
+      - key: APP_SECRET
+        sync: false
+      - key: IG_ACCESS_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
