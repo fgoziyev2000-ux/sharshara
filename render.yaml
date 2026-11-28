@@ -2,7 +2,7 @@
 # Render'da: New → Blueprint → shu repozitoriyni tanlang.
 services:
   - type: web
-    name: sharshara-api
+    name: sharsharachoyxonasi-api
     runtime: node
     plan: free
     region: frankfurt
@@ -22,7 +22,7 @@ services:
         sync: false
       - key: DATABASE_AUTH_TOKEN
         sync: false
-      # Vercel'dagi sayt manzili, masalan https://sharshara.vercel.app
+      # Vercel'dagi sayt manzili, masalan https://sharsharachoyxonasi.vercel.app
       - key: CORS_ORIGIN
         sync: false
       # Birinchi ishga tushishda yaratiladigan yagona admin (keyin qolgan xodimlarni admin paneldan qo'shasiz)

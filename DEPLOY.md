@@ -1,6 +1,6 @@
 # Saytni internetga chiqarish va Google'ga qo'shish
 
-Tuzilma: **Vercel** (frontend, `https://sharshara.vercel.app`) → `/api` so'rovlarini **Render**'dagi backendga uzatadi → backend **Turso** bazasida ishlaydi. Uchalasining bepul tarifi yetadi.
+Tuzilma: **Vercel** (frontend, `https://sharsharachoyxonasi.vercel.app`) → `/api` so'rovlarini **Render**'dagi backendga uzatadi → backend **Turso** bazasida ishlaydi. Uchalasining bepul tarifi yetadi.
 
 > Maxfiy qiymatlarni (token, parol) faqat o'sha xizmatning o'z panelida kiriting — chatga yoki kodga yozmang.
 
@@ -22,30 +22,30 @@ Tuzilma: **Vercel** (frontend, `https://sharshara.vercel.app`) → `/api` so'rov
 | --- | --- |
 | `DATABASE_URL` | Turso'dagi Database URL |
 | `DATABASE_AUTH_TOKEN` | Turso tokeni |
-| `CORS_ORIGIN` | `https://sharshara.vercel.app` (Vercel bergan manzil) |
+| `CORS_ORIGIN` | `https://sharsharachoyxonasi.vercel.app` (Vercel bergan manzil) |
 | `ADMIN_PHONE` | Admin telefoni, masalan `998901234567` |
 | `ADMIN_NAME` | Admin ismi |
 | `SEED_PASSWORD` | Admin paroli (kamida 10 belgi) |
 
 4. **Apply**. Birinchi ishga tushishda jadvallar yaratiladi, filiallar, menyu va bitta admin qo'shiladi.
-5. Tekshirish: `https://sharshara-api.onrender.com/api/health` → `{"ok":true}`.
+5. Tekshirish: `https://sharsharachoyxonasi-api.onrender.com/api/health` → `{"ok":true}`.
 
 > Bepul tarifda server 15 daqiqa so'rovsiz qolsa uxlaydi; birinchi so'rov ~50 soniya kutadi. Doimiy ishlashi uchun Starter tarif (~7$/oy).
 >
-> Agar Render boshqa manzil bersa (masalan `sharshara-api-xyz.onrender.com`), `sharshara-frontend/vercel.json` dagi manzilni almashtiring.
+> Agar Render boshqa manzil bersa (masalan `sharsharachoyxonasi-api-xyz.onrender.com`), `sharshara-frontend/vercel.json` dagi manzilni almashtiring.
 
 ## 3. Vercel — frontend
 
 1. https://vercel.com → **Continue with GitHub**.
 2. **Add New → Project** → `sharshara` repozitoriysi → **Import**.
 3. **Root Directory**: `sharshara-frontend`. Qolganini o'zgartirmang → **Deploy**.
-4. Loyiha nomi `sharshara` bo'lsa, manzil `https://sharshara.vercel.app` bo'ladi.
+4. Loyiha nomi `sharsharachoyxonasi` bo'lsa, manzil `https://sharsharachoyxonasi.vercel.app` bo'ladi.
 
 `robots.txt`, `sitemap.xml` va canonical manzillar build paytida avtomatik shu manzil bilan yaratiladi.
 
 ## 4. Google Search Console
 
-1. https://search.google.com/search-console → **Add property** → **URL prefix** → `https://sharshara.vercel.app/`.
+1. https://search.google.com/search-console → **Add property** → **URL prefix** → `https://sharsharachoyxonasi.vercel.app/`.
 2. Tasdiqlash usuli: **HTML tag**. Google bergan `content="..."` qiymatini `sharshara-frontend/index.html` ga qo'shish kerak:
    `<meta name="google-site-verification" content="..." />` — keyin commit/push, Vercel o'zi yangilaydi → **Verify**.
 3. **Sitemaps** → `sitemap.xml` → **Submit**.
