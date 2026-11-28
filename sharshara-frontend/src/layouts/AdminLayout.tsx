@@ -3,6 +3,7 @@ import AdminSidebar from './parts/AdminSidebar';
 import AdminTopbar from './parts/AdminTopbar';
 import NetworkBanner from '../components/NetworkBanner';
 import { useNetworkStatus } from '../state/network';
+import { usePageMeta } from '../lib/usePageMeta';
 
 const titles: Record<string, string> = {
   '/admin': 'Boshqaruv Paneli',
@@ -14,11 +15,13 @@ const titles: Record<string, string> = {
 export default function AdminLayout() {
   const { pathname } = useLocation();
   const [net, dismissNet] = useNetworkStatus();
+  const title = titles[pathname] ?? 'Boshqaruv Paneli';
+  usePageMeta({ title, noindex: true });
 
   return (
     <>
       <AdminSidebar />
-      <AdminTopbar title={titles[pathname] ?? 'Boshqaruv Paneli'} badge="Live Dispatch" />
+      <AdminTopbar title={title} badge="Live Dispatch" />
       <div className="ml-64">
         {net !== 'online' && (
           <div className="fixed top-16 left-64 right-0 z-30">

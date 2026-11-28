@@ -1,0 +1,35 @@
+# Render Blueprint — backend API (https://render.com/docs/blueprint-spec)
+# Render'da: New → Blueprint → shu repozitoriyni tanlang.
+services:
+  - type: web
+    name: sharshara-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: sharshara-backend
+    buildCommand: npm ci && npx prisma generate
+    startCommand: npm run start:prod
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: HOST
+        value: 0.0.0.0
+      - key: JWT_SECRET
+        generateValue: true
+      # Turso ma'lumotlar bazasi (libsql://...turso.io) va tokeni — Render panelida qo'lda kiritiladi
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_AUTH_TOKEN
+        sync: false
+      # Vercel'dagi sayt manzili, masalan https://sharshara.vercel.app
+      - key: CORS_ORIGIN
+        sync: false
+      # Birinchi ishga tushishda yaratiladigan yagona admin (keyin qolgan xodimlarni admin paneldan qo'shasiz)
+      - key: ADMIN_PHONE
+        sync: false
+      - key: ADMIN_NAME
+        sync: false
+      # Admin paroli — kamida 10 belgi
+      - key: SEED_PASSWORD
+        sync: false

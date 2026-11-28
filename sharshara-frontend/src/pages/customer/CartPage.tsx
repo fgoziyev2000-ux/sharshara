@@ -1,3 +1,4 @@
+import { usePageMeta } from '../../lib/usePageMeta';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import CartItemsCard from '../../components/cart/CartItemsCard';
@@ -8,6 +9,7 @@ import OrderTracker from '../../components/cart/OrderTracker';
 import type { PublicOrder } from '../../api/types';
 
 export default function CartPage() {
+  usePageMeta({ title: 'Savat va buyurtma', noindex: true });
   const navigate = useNavigate();
   const [checkout, setCheckout] = useState<CheckoutData>(emptyCheckout);
   const [errors, setErrors] = useState<CheckoutErrors>({});

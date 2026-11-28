@@ -1,3 +1,4 @@
+import { usePageMeta } from '../lib/usePageMeta';
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Icon from '../components/ui/Icon';
@@ -7,6 +8,7 @@ import { homeFor, useAuth } from '../state/auth';
 
 /** Xodimlar uchun kirish (admin, menejer, oshpaz, ofitsiant, kuryer). */
 export default function LoginPage() {
+  usePageMeta({ title: 'Xodimlar kabineti', noindex: true });
   const { user, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();

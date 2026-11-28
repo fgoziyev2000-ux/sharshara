@@ -11,7 +11,20 @@ import { popularDishes } from './seed-data/popular.ts';
 
 const popularCategory: Record<string, string> = { osh: 'osh', somsa: 'tandir', shashlik: 'kabob', lagmon: 'suyuq' };
 
+/** Masofaviy (Turso) baza — production deb hisoblanadi */
+const isRemote = !(process.env.DATABASE_URL ?? '').startsWith('file:');
+
 async function main() {
+  if (isRemote) {
+    const orders = await prisma.order.count().catch(() => 0);
+    if (orders > 0 && process.env.SEED_FORCE !== '1') {
+      throw new Error(`Production bazada ${orders} ta buyurtma bor. Seed hammasini o‘chiradi — davom etish uchun SEED_FORCE=1 bering.`);
+    }
+    if (!process.env.SEED_PASSWORD || process.env.SEED_PASSWORD === 'sharshara123' || process.env.SEED_PASSWORD.length < 10) {
+      throw new Error('Production uchun SEED_PASSWORD kamida 10 belgili, demo paroldan farqli bo‘lishi kerak.');
+    }
+  }
+
   await prisma.orderEvent.deleteMany();
   await prisma.orderItem.deleteMany();
   await prisma.order.deleteMany();
@@ -94,7 +107,10 @@ async function main() {
 
   const password = process.env.SEED_PASSWORD ?? 'sharshara123';
   const hash = await bcrypt.hash(password, 10);
-  const staff = [
+  // Production: faqat bitta admin (telefon ADMIN_PHONE dan). Qolgan xodimlarni admin paneldan qo'shasiz.
+  const adminPhone = (process.env.ADMIN_PHONE ?? '').replace(/D/g, '');
+  if (isRemote && !/^998d{9}$/.test(adminPhone)) throw new Error('Production uchun ADMIN_PHONE kerak (998XXXXXXXXX).');
+  const demoStaff = [
     { fullName: 'Abdulla Karimov', phone: '+998901112233', email: 'abdulla@sharshara.uz', role: 'ADMIN', branchId: null },
     { fullName: 'Dilshodbek To‘xtasinov', phone: '+998935554433', email: 'dilshodbek@sharshara.uz', role: 'MANAGER', branchId: 'chilonzor' },
     { fullName: 'Nigora Yusupova', phone: '+998977890011', email: 'nigora@sharshara.uz', role: 'WAITER', branchId: 'mirobod' },
@@ -102,6 +118,9 @@ async function main() {
     { fullName: 'Dilshod Tursunov', phone: '+998901234567', email: null, role: 'COURIER', branchId: 'chilonzor', vehicle: 'Spark • 01 A 777 BA', onShift: true },
     { fullName: 'Farrux Karimov', phone: '+998909876543', email: null, role: 'COURIER', branchId: 'yunusobod', vehicle: 'Damas • 01 B 123 CA' },
   ];
+  const staff = isRemote
+    ? [{ fullName: process.env.ADMIN_NAME || 'Administrator', phone: `+${adminPhone}`, email: null, role: 'ADMIN', branchId: null }]
+    : demoStaff;
   const users: Record<string, string> = {};
   for (const s of staff) {
     const u = await prisma.user.create({ data: { ...s, passwordHash: hash } });
@@ -121,7 +140,8 @@ async function main() {
     { code: 'SH-4829', branchId: 'chilonzor', status: 'RECEIVED', name: 'Sardor Mirzayev', phone: '+998909876543', courier: null, ago: 2, items: [['qazili-osh', 2], ['rayhonli-limonad', 1]] },
   ] as const;
 
-  for (const o of demo) {
+  // Production bazaga soxta buyurtmalar yozilmaydi
+  for (const o of isRemote ? [] : demo) {
     const items = [];
     for (const [dishId, qty] of o.items) {
       const dish = await prisma.dish.findUniqueOrThrow({ where: { id: dishId }, include: { portions: true } });
@@ -152,7 +172,7 @@ async function main() {
     });
   }
 
-  console.log(`Seed tayyor. Xodimlar paroli: ${password} (admin: +998901112233)`);
+  console.log(isRemote ? "Seed tayyor (production): filiallar, menyu, xodimlar. Parol — SEED_PASSWORD." : `Seed tayyor. Xodimlar paroli: ${password} (admin: +998901112233)`);
 }
 
 main()

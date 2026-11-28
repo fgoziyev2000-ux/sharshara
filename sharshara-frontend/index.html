@@ -4,7 +4,37 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SHARSHARA.UZ — Milliy taomlar & tezkor yetkazib berish</title>
+    <title>SHARSHARA.UZ — Milliy taomlar va tezkor yetkazib berish</title>
+    <meta
+      name="description"
+      content="Toshkentda milliy taomlarni onlayn buyurtma qiling: to‘y oshi, tandir somsa, shashlik, lag‘mon. Menyu, narxlar va tezkor yetkazib berish — SHARSHARA.UZ."
+    />
+    <meta name="theme-color" content="#143e2c" />
+    <link rel="canonical" href="%SITE_URL%/" />
+
+    <!-- Ijtimoiy tarmoqlarda ulashilganda ko'rinish (Telegram, Facebook, X) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="SHARSHARA.UZ" />
+    <meta property="og:locale" content="uz_UZ" />
+    <meta property="og:url" content="%SITE_URL%/" />
+    <meta property="og:title" content="SHARSHARA.UZ — Milliy taomlar va tezkor yetkazib berish" />
+    <meta property="og:description" content="To‘y oshi, tandir somsa, shashlik va boshqa milliy taomlar — onlayn buyurtma va yetkazib berish." />
+    <meta property="og:image" content="%SITE_URL%/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Google uchun tuzilgan ma'lumot: faqat tasdiqlangan faktlar (manzil/telefon real ma'lumot kelganda qo'shiladi) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Restaurant",
+        "name": "SHARSHARA.UZ",
+        "url": "%SITE_URL%/",
+        "servesCuisine": ["O‘zbek milliy taomlari"],
+        "hasMenu": "%SITE_URL%/menyu",
+        "areaServed": "Toshkent"
+      }
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -17,6 +47,7 @@
     />
   </head>
   <body class="bg-surface font-body-md text-on-surface antialiased">
+    <noscript>SHARSHARA.UZ — milliy taomlarni onlayn buyurtma qilish uchun JavaScript yoqilgan bo‘lishi kerak.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

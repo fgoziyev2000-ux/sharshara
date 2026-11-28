@@ -1,3 +1,4 @@
+import { usePageMeta } from '../../lib/usePageMeta';
 import { useCallback, useMemo, useState } from 'react';
 import Icon from '../../components/ui/Icon';
 import Toast from '../../components/ui/Toast';
@@ -11,6 +12,7 @@ const pillActive = 'bg-primary-container text-on-primary shadow-sm';
 const pillIdle = 'bg-surface-container text-on-surface hover:bg-surface-container-high';
 
 export default function MenuPage() {
+  usePageMeta({ title: 'Menyu va narxlar', description: 'SHARSHARA.UZ menyusi: oshlar, tandir somsa, kaboblar, suyuq taomlar, salatlar va ichimliklar — narxlari bilan. Onlayn buyurtma bering.' });
   const menu = useMenu();
   const menuDishes = useMemo(() => menu.data?.dishes ?? [], [menu.data]);
   const menuCategories = menu.data?.categories ?? [];

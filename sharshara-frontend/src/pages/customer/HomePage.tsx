@@ -1,7 +1,9 @@
+import { usePageMeta } from '../../lib/usePageMeta';
 import { Link } from 'react-router-dom';
 import PopularDishes from '../../components/customer/PopularDishes';
 
 export default function HomePage() {
+  usePageMeta({ title: 'SHARSHARA.UZ', description: 'Toshkentda milliy taomlarni onlayn buyurtma qiling: to‘y oshi, tandir somsa, shashlik, lag‘mon. Tezkor yetkazib berish.' });
   return (
     <main className="w-full pt-20 bg-surface min-h-screen">
       <div className="max-w-7xl mx-auto px-6 lg:px-12 py-space-lg">
