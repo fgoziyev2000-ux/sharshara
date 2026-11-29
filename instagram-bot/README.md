@@ -8,7 +8,7 @@ Tashqi kutubxonasiz, Node 20+ da ishlaydi. Narxi: $0 (Render bepul tarif + Gemin
 - Faqat `bilim.md` dagi ma'lumotlarga tayanadi — narx, manzilni o'ylab topmaydi.
 - Har bir mijoz bilan oxirgi 12 ta xabarni eslab qoladi.
 - Admin o'zi mijozga yozsa, bot o'sha mijozga 12 soat jim turadi (`HUMAN_PAUSE_HOURS`).
-- Gemini ishlamay qolsa: "Admin tez orada javob beradi" deb yozadi.
+- Gemini ishlamay qolsa: "Tez orada javob beriladi" deb yozadi.
 
 ## Sozlamalar (Render → Environment)
 | O'zgaruvchi | Qayerdan olinadi |
@@ -18,9 +18,11 @@ Tashqi kutubxonasiz, Node 20+ da ishlaydi. Narxi: $0 (Render bepul tarif + Gemin
 | `IG_ACCESS_TOKEN` | Meta for Developers → Instagram → API setup → akkauntingiz yonida **Generate token** |
 | `GEMINI_API_KEY` | aistudio.google.com → **Get API key** |
 | `GEMINI_MODEL` | Ixtiyoriy, standart: `gemini-flash-latest` |
+| `BILIM` | Ixtiyoriy. Shaxsiy ma'lumotlar uchun: bo'lsa, `bilim.md` o'rniga shu matn ishlatiladi (repozitoriy ochiq) |
 
 ## O'rnatish tartibi
 1. Instagram akkaunt **Professional** (Business yoki Creator) bo'lsin: Instagram → Sozlamalar → Akkaunt turi.
+   Shaxsiy akkaunt uchun **Creator** mos keladi. Diqqat: professional akkaunt yopiq (private) bo'la olmaydi.
 2. Meta for Developers'da ilova yarating, foydalanish holati: **"Manage messaging & content on Instagram"**.
    Instagram akkauntingizni qo'shing va token yarating.
 3. Render: Blueprints → shu repozitoriy → `instagram-ai-bot` xizmati. So'ralgan maxfiy qiymatlarni kiriting.

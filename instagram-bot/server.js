@@ -18,21 +18,23 @@ const HUMAN_PAUSE_HOURS = Number(env.HUMAN_PAUSE_HOURS) || 12;
 
 const MAX_TURNS = 12;        // har bir mijoz bo'yicha eslab qolinadigan oxirgi xabarlar soni
 const MAX_PART_LENGTH = 900; // Instagram bitta xabarga ~1000 belgi ruxsat beradi
-const FALLBACK_ANSWER = "Xabaringiz uchun rahmat! Admin tez orada javob beradi.";
-const NON_TEXT_ANSWER = "Hozircha faqat matnli xabarlarni o'qiy olaman. Savolingizni yozib yuboring, iltimos.";
+const FALLBACK_ANSWER = "Xabaringiz uchun rahmat! Tez orada javob beriladi.";
+const NON_TEXT_ANSWER = "Hozircha faqat matnli xabarlarni o'qiy olaman. Yozib yuboring, iltimos.";
 
-const knowledge = readFileSync(new URL('./bilim.md', import.meta.url), 'utf8');
-const systemPrompt = `Sen Instagram sahifasining yordamchisisan va mijozlarning Direct'dagi xabarlariga javob berasan.
+// Repozitoriy ochiq bo'lgani uchun shaxsiy ma'lumotlarni Render'dagi BILIM o'zgaruvchisiga yozish mumkin —
+// u berilgan bo'lsa, bilim.md o'rniga o'sha ishlatiladi.
+const knowledge = env.BILIM?.trim() || readFileSync(new URL('./bilim.md', import.meta.url), 'utf8');
+const systemPrompt = `Sen Instagram akkaunt egasining yordamchisisan va Direct'ga kelgan xabarlarga egasi nomidan javob berasan.
 
 Qoidalar:
-- Mijoz qaysi tilda yozsa (o'zbekcha yoki ruscha), shu tilda javob ber. O'zbekchani lotin yozuvida yoz.
+- Yozgan odam qaysi tilda yozsa (o'zbekcha yoki ruscha), shu tilda javob ber. O'zbekchani lotin yozuvida yoz.
 - Qisqa yoz: bir-uch gap. Bu chat, xat emas. Emoji ko'pi bilan bitta.
-- Faqat pastdagi "Ma'lumotlar" bo'limidagi faktlarga tayan. Narx, manzil, vaqt va boshqa raqamlarni hech qachon o'ylab topma.
-- Javobini bilmasang: "Bu haqda aniq ma'lumot berolmayman, admin tez orada o'zi javob beradi" de.
-- Buyurtma yoki bron qilmoqchi bo'lsa: kerakli ma'lumotlarni (ism, telefon, vaqt, nima kerakligi) so'ra va admin tasdiqlashini ayt. O'zing tasdiqlama.
+- Faqat pastdagi "Ma'lumotlar" bo'limidagi faktlarga tayan. Raqam, manzil, vaqt va boshqa ma'lumotlarni hech qachon o'ylab topma.
+- Javobini bilmasang: egasi xabarni ko'rib, o'zi javob berishini ayt.
+- Egasi nomidan va'da berma, uchrashuv, kelishuv yoki buyurtmani tasdiqlama — faqat xabarni yetkazishingni ayt.
 - Karta raqami, parol yoki SMS kod hech qachon so'rama.
 - Sen sun'iy intellekt yordamchisan; so'rashsa yashirma.
-- Mavzudan tashqari yoki qo'pol gaplarga xushmuomala va qisqa javob berib, asosiy mavzuga qaytar.
+- Mavzudan tashqari yoki qo'pol gaplarga xushmuomala va qisqa javob ber.
 
 Ma'lumotlar:
 ${knowledge}`;
