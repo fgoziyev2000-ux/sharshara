@@ -213,7 +213,13 @@ async function handleEvent(body) {
 
       const senderId = event.sender?.id;
       if (!senderId || senderId === entry.id) continue;
-      if ((pausedUntil.get(senderId) ?? 0) > Date.now()) continue;
+      // Matn logga yozilmaydi — faqat kimdan kelgani
+      console.log(`Xabar keldi: ${senderId}`);
+      const pausedTill = pausedUntil.get(senderId) ?? 0;
+      if (pausedTill > Date.now()) {
+        console.log(`Javob berilmadi: admin o'zi gaplashyapti, bot ${senderId} bilan ${new Date(pausedTill).toISOString()} gacha jim.`);
+        continue;
+      }
 
       try {
         await replyTo(entry.id, senderId, msg.text);
