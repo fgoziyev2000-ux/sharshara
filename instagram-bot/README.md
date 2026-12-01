@@ -7,7 +7,9 @@ Tashqi kutubxonasiz, Node 20+ da ishlaydi. Narxi: $0 (Render bepul tarif + Gemin
 - Mijoz qaysi tilda yozsa (o'zbekcha / ruscha), shu tilda qisqa javob beradi.
 - Faqat `bilim.md` dagi ma'lumotlarga tayanadi — narx, manzilni o'ylab topmaydi.
 - Har bir mijoz bilan oxirgi 12 ta xabarni eslab qoladi.
-- Admin o'zi mijozga yozsa, bot o'sha mijozga 12 soat jim turadi (`HUMAN_PAUSE_HOURS`).
+- Darhol yozmaydi: egasining javobini 5 daqiqa kutadi (`REPLY_DELAY_MINUTES`). Egasi shu vaqtda o'zi
+  javob bersa — bot yozmaydi; javob bermasa — bot yozadi. Shu orada kelgan xabarlarga bitta javob beradi.
+- Egasining o'zi yozgan gaplari suhbat tarixiga qo'shiladi, bot ularga zid gapirmaydi.
 - Gemini ishlamay qolsa: "Tez orada javob beriladi" deb yozadi.
 
 ## Sozlamalar (Render → Environment)
@@ -19,6 +21,7 @@ Tashqi kutubxonasiz, Node 20+ da ishlaydi. Narxi: $0 (Render bepul tarif + Gemin
 | `GEMINI_API_KEY` | aistudio.google.com → **Get API key** |
 | `GEMINI_MODEL` | Ixtiyoriy, standart: `gemini-flash-latest` |
 | `GEMINI_FALLBACK_MODEL` | Ixtiyoriy, standart: `gemini-flash-lite-latest` — asosiy model band (503/429) bo'lsa ishlatiladi |
+| `REPLY_DELAY_MINUTES` | Ixtiyoriy, standart: `5` — egasining javobini necha daqiqa kutish (`0` — darhol javob) |
 | `BILIM` | Ixtiyoriy. Shaxsiy ma'lumotlar uchun: bo'lsa, `bilim.md` o'rniga shu matn ishlatiladi (repozitoriy ochiq) |
 
 ## O'rnatish tartibi
