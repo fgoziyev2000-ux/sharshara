@@ -11,7 +11,11 @@ const APP_SECRET = env.APP_SECRET || '';           // Meta ilovasining "Instagra
 const IG_ACCESS_TOKEN = env.IG_ACCESS_TOKEN || ''; // Instagram akkaunt uchun access token
 const GEMINI_API_KEY = env.GEMINI_API_KEY || '';
 const GEMINI_MODEL = env.GEMINI_MODEL || 'gemini-flash-latest';
-const GRAPH_BASE_URL = env.GRAPH_BASE_URL || 'https://graph.instagram.com/v23.0';
+// "IG..." token — Instagram Login (graph.instagram.com); "EAA..." token — yangi ilovalardagi
+// Unified login tizim tokeni (graph.facebook.com)
+const GRAPH_BASE_URL = env.GRAPH_BASE_URL
+  || (IG_ACCESS_TOKEN.startsWith('IG') ? 'https://graph.instagram.com/v23.0' : 'https://graph.facebook.com/v23.0');
+const IG_USER_ID = env.IG_USER_ID || ''; // ixtiyoriy: odatda webhook'dagi akkaunt ID ishlatiladi
 const GEMINI_BASE_URL = env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta';
 // Egasi o'zi mijozga yozsa, bot shu mijozga necha soat jim turadi
 const HUMAN_PAUSE_HOURS = Number(env.HUMAN_PAUSE_HOURS) || 12;
@@ -109,11 +113,11 @@ function splitText(text) {
   return parts;
 }
 
-async function sendMessage(recipientId, text) {
+async function sendMessage(accountId, recipientId, text) {
   sendingTo.add(recipientId);
   try {
     for (const part of splitText(text)) {
-      const res = await fetch(`${GRAPH_BASE_URL}/me/messages`, {
+      const res = await fetch(`${GRAPH_BASE_URL}/${accountId || IG_USER_ID || 'me'}/messages`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${IG_ACCESS_TOKEN}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ recipient: { id: recipientId }, message: { text: part } }),
@@ -127,8 +131,8 @@ async function sendMessage(recipientId, text) {
   }
 }
 
-async function replyTo(senderId, text) {
-  if (!text) return sendMessage(senderId, NON_TEXT_ANSWER);
+async function replyTo(accountId, senderId, text) {
+  if (!text) return sendMessage(accountId, senderId, NON_TEXT_ANSWER);
 
   const turns = histories.get(senderId) ?? [];
   turns.push({ role: 'user', text });
@@ -144,7 +148,7 @@ async function replyTo(senderId, text) {
   while (turns.length > MAX_TURNS) turns.splice(0, 2);
   histories.set(senderId, turns);
 
-  await sendMessage(senderId, answer);
+  await sendMessage(accountId, senderId, answer);
 }
 
 async function handleEvent(body) {
@@ -172,7 +176,7 @@ async function handleEvent(body) {
       if ((pausedUntil.get(senderId) ?? 0) > Date.now()) continue;
 
       try {
-        await replyTo(senderId, msg.text);
+        await replyTo(entry.id, senderId, msg.text);
       } catch (err) {
         console.error(`Javob yuborilmadi (${senderId}):`, err.message);
       }
@@ -231,6 +235,6 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   const missing = ['VERIFY_TOKEN', 'APP_SECRET', 'IG_ACCESS_TOKEN', 'GEMINI_API_KEY'].filter((k) => !env[k]);
-  console.log(`Instagram AI-bot ${PORT}-portda ishlayapti (model: ${GEMINI_MODEL}).`);
+  console.log(`Instagram AI-bot ${PORT}-portda ishlayapti (model: ${GEMINI_MODEL}, Graph API: ${GRAPH_BASE_URL}).`);
   if (missing.length) console.warn(`Diqqat, sozlanmagan: ${missing.join(', ')}`);
 });
