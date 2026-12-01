@@ -19,8 +19,11 @@ const GRAPH_BASE_URL = env.GRAPH_BASE_URL
   || (IG_ACCESS_TOKEN.startsWith('IG') ? 'https://graph.instagram.com/v23.0' : 'https://graph.facebook.com/v23.0');
 const IG_USER_ID = env.IG_USER_ID || ''; // ixtiyoriy: odatda webhook'dagi akkaunt ID ishlatiladi
 const GEMINI_BASE_URL = env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta';
-// Egasi o'zi mijozga yozsa, bot shu mijozga necha soat jim turadi
-const HUMAN_PAUSE_HOURS = Number(env.HUMAN_PAUSE_HOURS) || 12;
+// Kimdir yozsa, bot shuncha daqiqa kutadi: shu vaqt ichida egasi o'zi javob bersa — bot yozmaydi,
+// javob bermasa — bot yozadi
+const REPLY_DELAY_MINUTES = env.REPLY_DELAY_MINUTES ? Number(env.REPLY_DELAY_MINUTES) : 5;
+const REPLY_DELAY_MS = Math.max(0, REPLY_DELAY_MINUTES) * 60_000;
+const OWNER_PREFIX = '(Akkaunt egasi o\'zi yozgan)';
 
 const MAX_TURNS = 12;        // har bir mijoz bo'yicha eslab qolinadigan oxirgi xabarlar soni
 const MAX_PART_LENGTH = 900; // Instagram bitta xabarga ~1000 belgi ruxsat beradi
@@ -43,12 +46,13 @@ Qoidalar:
 - Karta raqami, parol yoki SMS kod hech qachon so'rama.
 - Sen sun'iy intellekt yordamchisan; so'rashsa yashirma.
 - Mavzudan tashqari yoki qo'pol gaplarga xushmuomala va qisqa javob ber.
+- Suhbat tarixida "${OWNER_PREFIX}" bilan boshlangan xabarlarni akkaunt egasining o'zi yozgan. Ularga zid gapirma va ularni takrorlama. Bu belgini o'z javobingda ishlatma.
 
 Ma'lumotlar:
 ${knowledge}`;
 
 const histories = new Map();   // mijoz id -> [{ role: 'user' | 'model', text }]
-const pausedUntil = new Map(); // mijoz id -> shu vaqtgacha bot jim turadi (ms)
+const pending = new Map();     // mijoz id -> { accountId, texts, timer } — egasining javobi kutilayotgan xabarlar
 const sendingTo = new Set();   // hozir bot javob yuborayotgan mijozlar
 const botMessageIds = new Set();
 const seenMessageIds = new Set();
@@ -124,7 +128,7 @@ async function callGemini(model, turns) {
     headers: { 'x-goog-api-key': GEMINI_API_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents: turns.map((t) => ({ role: t.role, parts: [{ text: t.text }] })),
+      contents: toContents(turns),
       generationConfig: { temperature: 0.4, maxOutputTokens: 2048 },
     }),
   });
@@ -137,6 +141,23 @@ async function callGemini(model, turns) {
   const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('').trim();
   if (!text) throw new Error(`Gemini bo'sh javob qaytardi: ${JSON.stringify(data).slice(0, 300)}`);
   return text;
+}
+
+// Gemini ketma-ket bir xil rolni va 'model' bilan boshlanishni yoqtirmaydi
+function toContents(turns) {
+  const contents = [];
+  for (const t of turns) {
+    const last = contents.at(-1);
+    if (last && last.role === t.role) last.parts[0].text += `\n${t.text}`;
+    else contents.push({ role: t.role, parts: [{ text: t.text }] });
+  }
+  if (contents[0]?.role === 'model') contents.unshift({ role: 'user', parts: [{ text: '(suhbat davomi)' }] });
+  return contents;
+}
+
+function saveHistory(customerId, turns) {
+  while (turns.length > MAX_TURNS) turns.shift();
+  histories.set(customerId, turns);
 }
 
 function splitText(text) {
@@ -172,8 +193,6 @@ async function sendMessage(accountId, recipientId, text) {
 }
 
 async function replyTo(accountId, senderId, text) {
-  if (!text) return sendMessage(accountId, senderId, NON_TEXT_ANSWER);
-
   const turns = histories.get(senderId) ?? [];
   turns.push({ role: 'user', text });
   let answer;
@@ -184,11 +203,49 @@ async function replyTo(accountId, senderId, text) {
     answer = FALLBACK_ANSWER;
   }
   turns.push({ role: 'model', text: answer });
-  // Gemini tarix 'user' xabari bilan boshlanishini kutadi, shuning uchun juft-juft kesamiz
-  while (turns.length > MAX_TURNS) turns.splice(0, 2);
-  histories.set(senderId, turns);
+  saveHistory(senderId, turns);
 
   await sendMessage(accountId, senderId, answer);
+}
+
+// Kelgan xabarni darhol javob bermay, egasining javobini REPLY_DELAY_MINUTES kutamiz.
+// Vaqt birinchi javobsiz xabardan hisoblanadi; shu orada kelgan xabarlarga bitta javob beriladi.
+function queueReply(accountId, senderId, text) {
+  let p = pending.get(senderId);
+  if (!p) {
+    p = { accountId, texts: [], timer: null };
+    pending.set(senderId, p);
+    p.timer = setTimeout(() => {
+      flushPending(senderId).catch((err) => console.error(`Javob yuborilmadi (${senderId}):`, err.message));
+    }, REPLY_DELAY_MS);
+    console.log(`Xabar keldi: ${senderId} — egasining javobi ${REPLY_DELAY_MINUTES} daqiqa kutiladi.`);
+  } else {
+    console.log(`Xabar keldi: ${senderId} — kutish davom etyapti.`);
+  }
+  if (text) p.texts.push(text);
+}
+
+async function flushPending(senderId) {
+  const p = pending.get(senderId);
+  if (!p) return;
+  pending.delete(senderId);
+  console.log(`Egasi ${REPLY_DELAY_MINUTES} daqiqada javob bermadi — bot ${senderId} ga yozyapti.`);
+  if (!p.texts.length) return sendMessage(p.accountId, senderId, NON_TEXT_ANSWER);
+  await replyTo(p.accountId, senderId, p.texts.join('\n'));
+}
+
+// Egasi o'zi yozdi: kutilayotgan javob bekor qilinadi, gaplar suhbat tarixiga qo'shiladi
+function ownerReplied(customerId, text) {
+  const turns = histories.get(customerId) ?? [];
+  const p = pending.get(customerId);
+  if (p) {
+    clearTimeout(p.timer);
+    pending.delete(customerId);
+    if (p.texts.length) turns.push({ role: 'user', text: p.texts.join('\n') });
+    console.log(`Egasi o'zi javob berdi — bot ${customerId} ga yozmaydi.`);
+  }
+  if (text) turns.push({ role: 'model', text: `${OWNER_PREFIX}: ${text}` });
+  saveHistory(customerId, turns);
 }
 
 async function handleEvent(body) {
@@ -199,12 +256,9 @@ async function handleEvent(body) {
       if (!msg || msg.is_deleted) continue;
 
       if (msg.is_echo) {
-        // Akkauntdan yuborilgan xabar. Bot yubormagan bo'lsa — demak egasi o'zi yozdi: bot jim turadi.
+        // Akkauntdan yuborilgan xabar. Bot yubormagan bo'lsa — demak egasi o'zi yozdi.
         const customerId = event.recipient?.id;
-        if (customerId && !isOwnEcho(customerId, msg)) {
-          pausedUntil.set(customerId, Date.now() + HUMAN_PAUSE_HOURS * 3_600_000);
-          console.log(`Admin o'zi yozdi — bot ${customerId} bilan ${HUMAN_PAUSE_HOURS} soat jim turadi.`);
-        }
+        if (customerId && !isOwnEcho(customerId, msg)) ownerReplied(customerId, msg.text);
         continue;
       }
 
@@ -214,18 +268,7 @@ async function handleEvent(body) {
       const senderId = event.sender?.id;
       if (!senderId || senderId === entry.id) continue;
       // Matn logga yozilmaydi — faqat kimdan kelgani
-      console.log(`Xabar keldi: ${senderId}`);
-      const pausedTill = pausedUntil.get(senderId) ?? 0;
-      if (pausedTill > Date.now()) {
-        console.log(`Javob berilmadi: admin o'zi gaplashyapti, bot ${senderId} bilan ${new Date(pausedTill).toISOString()} gacha jim.`);
-        continue;
-      }
-
-      try {
-        await replyTo(entry.id, senderId, msg.text);
-      } catch (err) {
-        console.error(`Javob yuborilmadi (${senderId}):`, err.message);
-      }
+      queueReply(entry.id, senderId, msg.text);
     }
   }
 }
@@ -281,6 +324,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   const missing = ['VERIFY_TOKEN', 'APP_SECRET', 'IG_ACCESS_TOKEN', 'GEMINI_API_KEY'].filter((k) => !env[k]);
-  console.log(`Instagram AI-bot ${PORT}-portda ishlayapti (model: ${GEMINI_MODEL}, Graph API: ${GRAPH_BASE_URL}).`);
+  console.log(`Instagram AI-bot ${PORT}-portda ishlayapti (model: ${GEMINI_MODEL}, Graph API: ${GRAPH_BASE_URL}, `
+    + `egasining javobi ${REPLY_DELAY_MINUTES} daqiqa kutiladi).`);
   if (missing.length) console.warn(`Diqqat, sozlanmagan: ${missing.join(', ')}`);
 });
