@@ -18,6 +18,7 @@ Tashqi kutubxonasiz, Node 20+ da ishlaydi. Narxi: $0 (Render bepul tarif + Gemin
 | `IG_ACCESS_TOKEN` | Meta for Developers → Instagram → API setup → akkauntingiz yonida **Generate token** |
 | `GEMINI_API_KEY` | aistudio.google.com → **Get API key** |
 | `GEMINI_MODEL` | Ixtiyoriy, standart: `gemini-flash-latest` |
+| `GEMINI_FALLBACK_MODEL` | Ixtiyoriy, standart: `gemini-flash-lite-latest` — asosiy model band (503/429) bo'lsa ishlatiladi |
 | `BILIM` | Ixtiyoriy. Shaxsiy ma'lumotlar uchun: bo'lsa, `bilim.md` o'rniga shu matn ishlatiladi (repozitoriy ochiq) |
 
 ## O'rnatish tartibi

@@ -11,6 +11,8 @@ const APP_SECRET = env.APP_SECRET || '';           // Meta ilovasining "Instagra
 const IG_ACCESS_TOKEN = env.IG_ACCESS_TOKEN || ''; // Instagram akkaunt uchun access token
 const GEMINI_API_KEY = env.GEMINI_API_KEY || '';
 const GEMINI_MODEL = env.GEMINI_MODEL || 'gemini-flash-latest';
+// Asosiy model band (503/429) bo'lsa, shu model bilan qayta uriniladi
+const GEMINI_FALLBACK_MODEL = env.GEMINI_FALLBACK_MODEL || 'gemini-flash-lite-latest';
 // "IG..." token — Instagram Login (graph.instagram.com); "EAA..." token — yangi ilovalardagi
 // Unified login tizim tokeni (graph.facebook.com)
 const GRAPH_BASE_URL = env.GRAPH_BASE_URL
@@ -48,6 +50,27 @@ const pausedUntil = new Map(); // mijoz id -> shu vaqtgacha bot jim turadi (ms)
 const sendingTo = new Set();   // hozir bot javob yuborayotgan mijozlar
 const botMessageIds = new Set();
 const seenMessageIds = new Set();
+// Bot yaqinda kimga nima yozgani: echo xabarning ID'si yuborish javobidagi ID'dan farq qilishi mumkin
+// (Unified login'da shunday), shuning uchun bot o'z xabarini matni bo'yicha ham taniydi.
+const recentBotTexts = new Map(); // mijoz id -> [{ text, at }]
+const OWN_ECHO_WINDOW_MS = 10 * 60_000;
+
+function rememberBotText(recipientId, text) {
+  const now = Date.now();
+  const list = (recentBotTexts.get(recipientId) ?? []).filter((x) => now - x.at < OWN_ECHO_WINDOW_MS);
+  list.push({ text, at: now });
+  recentBotTexts.set(recipientId, list);
+}
+
+function isOwnEcho(customerId, msg) {
+  if (botMessageIds.has(msg.mid) || sendingTo.has(customerId)) return true;
+  const now = Date.now();
+  const list = recentBotTexts.get(customerId) ?? [];
+  const i = list.findIndex((x) => x.text === msg.text && now - x.at < OWN_ECHO_WINDOW_MS);
+  if (i === -1) return false;
+  list.splice(i, 1);
+  return true;
+}
 
 function remember(set, value) {
   set.add(value);
@@ -84,7 +107,17 @@ function validSignature(raw, header) {
 }
 
 async function askGemini(turns) {
-  const res = await fetch(`${GEMINI_BASE_URL}/models/${GEMINI_MODEL}:generateContent`, {
+  try {
+    return await callGemini(GEMINI_MODEL, turns);
+  } catch (err) {
+    if (!err.retryable || !GEMINI_FALLBACK_MODEL || GEMINI_FALLBACK_MODEL === GEMINI_MODEL) throw err;
+    console.warn(`${err.message} — zaxira model bilan qayta urinilmoqda: ${GEMINI_FALLBACK_MODEL}`);
+    return callGemini(GEMINI_FALLBACK_MODEL, turns);
+  }
+}
+
+async function callGemini(model, turns) {
+  const res = await fetch(`${GEMINI_BASE_URL}/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'x-goog-api-key': GEMINI_API_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -94,7 +127,11 @@ async function askGemini(turns) {
     }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`Gemini xatosi ${res.status}: ${JSON.stringify(data.error ?? data)}`);
+  if (!res.ok) {
+    const err = new Error(`Gemini xatosi ${res.status} (${model}): ${JSON.stringify(data.error ?? data)}`);
+    err.retryable = res.status === 429 || res.status >= 500; // band yoki vaqtincha ishlamayapti
+    throw err;
+  }
   const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('').trim();
   if (!text) throw new Error(`Gemini bo'sh javob qaytardi: ${JSON.stringify(data).slice(0, 300)}`);
   return text;
@@ -117,6 +154,7 @@ async function sendMessage(accountId, recipientId, text) {
   sendingTo.add(recipientId);
   try {
     for (const part of splitText(text)) {
+      rememberBotText(recipientId, part);
       const res = await fetch(`${GRAPH_BASE_URL}/${accountId || IG_USER_ID || 'me'}/messages`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${IG_ACCESS_TOKEN}`, 'Content-Type': 'application/json' },
@@ -161,7 +199,7 @@ async function handleEvent(body) {
       if (msg.is_echo) {
         // Akkauntdan yuborilgan xabar. Bot yubormagan bo'lsa — demak egasi o'zi yozdi: bot jim turadi.
         const customerId = event.recipient?.id;
-        if (customerId && !botMessageIds.has(msg.mid) && !sendingTo.has(customerId)) {
+        if (customerId && !isOwnEcho(customerId, msg)) {
           pausedUntil.set(customerId, Date.now() + HUMAN_PAUSE_HOURS * 3_600_000);
           console.log(`Admin o'zi yozdi — bot ${customerId} bilan ${HUMAN_PAUSE_HOURS} soat jim turadi.`);
         }
