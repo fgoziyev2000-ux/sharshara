@@ -19,8 +19,8 @@ const GRAPH_BASE_URL = env.GRAPH_BASE_URL
   || (IG_ACCESS_TOKEN.startsWith('IG') ? 'https://graph.instagram.com/v23.0' : 'https://graph.facebook.com/v23.0');
 const IG_USER_ID = env.IG_USER_ID || ''; // ixtiyoriy: odatda webhook'dagi akkaunt ID ishlatiladi
 const GEMINI_BASE_URL = env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta';
-// Kimdir yozsa, bot shuncha daqiqa kutadi: shu vaqt ichida egasi o'zi javob bersa — bot yozmaydi,
-// javob bermasa — bot yozadi
+// Egasi o'zi yozishgan odam yozsa, bot shuncha daqiqa kutadi: shu vaqt ichida egasi javob bersa —
+// bot yozmaydi, javob bermasa — bot yozadi. Egasi yozishmagan odamlarga bot darhol javob beradi.
 const REPLY_DELAY_MINUTES = env.REPLY_DELAY_MINUTES ? Number(env.REPLY_DELAY_MINUTES) : 5;
 const REPLY_DELAY_MS = Math.max(0, REPLY_DELAY_MINUTES) * 60_000;
 const OWNER_PREFIX = '(Akkaunt egasi o\'zi yozgan)';
@@ -53,6 +53,7 @@ ${knowledge}`;
 
 const histories = new Map();   // mijoz id -> [{ role: 'user' | 'model', text }]
 const pending = new Map();     // mijoz id -> { accountId, texts, timer } — egasining javobi kutilayotgan xabarlar
+const ownerChats = new Set();  // egasi o'zi yozgan odamlar — ularga bot darhol yozmaydi, egasini kutadi
 const sendingTo = new Set();   // hozir bot javob yuborayotgan mijozlar
 const botMessageIds = new Set();
 const seenMessageIds = new Set();
@@ -208,9 +209,16 @@ async function replyTo(accountId, senderId, text) {
   await sendMessage(accountId, senderId, answer);
 }
 
-// Kelgan xabarni darhol javob bermay, egasining javobini REPLY_DELAY_MINUTES kutamiz.
-// Vaqt birinchi javobsiz xabardan hisoblanadi; shu orada kelgan xabarlarga bitta javob beriladi.
+// Egasi bu odam bilan o'zi yozishmagan bo'lsa — bot darhol javob beradi.
+// Yozishgan bo'lsa — egasining javobini REPLY_DELAY_MINUTES kutamiz. Vaqt birinchi javobsiz
+// xabardan hisoblanadi; shu orada kelgan xabarlarga bitta javob beriladi.
 function queueReply(accountId, senderId, text) {
+  if (!ownerChats.has(senderId)) {
+    console.log(`Xabar keldi: ${senderId} — egasi bu odamga yozmagan, bot darhol javob beradi.`);
+    const reply = text ? replyTo(accountId, senderId, text) : sendMessage(accountId, senderId, NON_TEXT_ANSWER);
+    reply.catch((err) => console.error(`Javob yuborilmadi (${senderId}):`, err.message));
+    return;
+  }
   let p = pending.get(senderId);
   if (!p) {
     p = { accountId, texts: [], timer: null };
@@ -218,7 +226,7 @@ function queueReply(accountId, senderId, text) {
     p.timer = setTimeout(() => {
       flushPending(senderId).catch((err) => console.error(`Javob yuborilmadi (${senderId}):`, err.message));
     }, REPLY_DELAY_MS);
-    console.log(`Xabar keldi: ${senderId} — egasining javobi ${REPLY_DELAY_MINUTES} daqiqa kutiladi.`);
+    console.log(`Xabar keldi: ${senderId} — egasi bu odam bilan yozishgan, uning javobi ${REPLY_DELAY_MINUTES} daqiqa kutiladi.`);
   } else {
     console.log(`Xabar keldi: ${senderId} — kutish davom etyapti.`);
   }
@@ -234,8 +242,11 @@ async function flushPending(senderId) {
   await replyTo(p.accountId, senderId, p.texts.join('\n'));
 }
 
-// Egasi o'zi yozdi: kutilayotgan javob bekor qilinadi, gaplar suhbat tarixiga qo'shiladi
+// Egasi o'zi yozdi: endi bu odam yozsa bot egasini kutadi; kutilayotgan javob bekor qilinadi,
+// gaplar suhbat tarixiga qo'shiladi
 function ownerReplied(customerId, text) {
+  if (!ownerChats.has(customerId)) console.log(`Egasi ${customerId} ga o'zi yozdi — endi bu suhbatda bot egasini kutadi.`);
+  ownerChats.add(customerId);
   const turns = histories.get(customerId) ?? [];
   const p = pending.get(customerId);
   if (p) {
@@ -325,6 +336,6 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   const missing = ['VERIFY_TOKEN', 'APP_SECRET', 'IG_ACCESS_TOKEN', 'GEMINI_API_KEY'].filter((k) => !env[k]);
   console.log(`Instagram AI-bot ${PORT}-portda ishlayapti (model: ${GEMINI_MODEL}, Graph API: ${GRAPH_BASE_URL}, `
-    + `egasining javobi ${REPLY_DELAY_MINUTES} daqiqa kutiladi).`);
+    + `egasi yozishgan suhbatlarda uning javobi ${REPLY_DELAY_MINUTES} daqiqa kutiladi, boshqalarga darhol javob).`);
   if (missing.length) console.warn(`Diqqat, sozlanmagan: ${missing.join(', ')}`);
 });
