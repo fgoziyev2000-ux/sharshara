@@ -361,8 +361,25 @@ async function downloadMedia(m, budget, fromPage = false) {
   }
 }
 
+// Egasining iltimosi: ketma-ket video tashlashsa, bot faqat birinchisiga bir marta yozadi.
+// Shu odamlarning videolariga bot allaqachon yozgan (server qayta ishga tushguncha eslab qolinadi).
+const videoCommented = new Set();
+
+const isVideoOnly = (items) => items.length > 0
+  && items.every((i) => !i.text && i.media.length > 0 && i.media.every((m) => VIDEO_TYPES.has(m.type)));
+
 // Kelgan xabar(lar)ga javob: video/rasmlar yuklab olinib, matn bilan birga Gemini'ga beriladi
 async function respond(accountId, senderId, items) {
+  if (isVideoOnly(items) && videoCommented.has(senderId)) {
+    // Matnsiz yana video: yozmaymiz, faqat ❤️. Video suhbat tarixiga yoziladi (keyin so'rasa, bot biladi).
+    console.log(`${senderId} yana video yubordi — bot yozmaydi, faqat ❤️ qo'yadi.`);
+    for (const item of items) if (item.mid) await reactLove(accountId, senderId, item.mid);
+    const turns = histories.get(senderId) ?? [];
+    turns.push({ role: 'user', text: items.flatMap(itemLines).join('\n') });
+    saveHistory(senderId, turns);
+    return;
+  }
+  if (items.some((i) => i.media.some((m) => VIDEO_TYPES.has(m.type)))) videoCommented.add(senderId);
   const lines = [];
   const mediaParts = [];
   const watchedVideos = new Set();
