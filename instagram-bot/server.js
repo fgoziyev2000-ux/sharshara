@@ -240,7 +240,8 @@ async function isFriend(senderId) {
     }
     const friend = FRIENDS.has(data.username.toLowerCase());
     friendCache.set(senderId, friend);
-    if (friend) console.log(`${senderId} — do'stlar ro'yxatida (@${data.username}), hazil-so'kinish ruxsat.`);
+    // Kim qaysi ID ekanini logdan bilish uchun (har bir odam uchun bir marta)
+    console.log(`${senderId} — @${data.username}${friend ? ' (do\'stlar ro\'yxatida, hazil-so\'kinish ruxsat)' : ''}.`);
     return friend;
   } catch (err) {
     console.warn(`Username aniqlanmadi (${senderId}): ${err.message}`);
@@ -293,28 +294,67 @@ function mediaMimeType(type, header) {
 
 // Instagram CDN'dan video/rasmni yuklab oladi. Ochib bo'lmasa yoki juda katta bo'lsa — null.
 // Havola logga yozilmaydi (unda imzo bor).
-async function downloadMedia(m, budget) {
+// Havolaning logga yoziladigan ko'rinishi: faqat host va yo'l (imzoli so'rov qismisiz)
+function safeWhere(url) {
+  try {
+    const u = new URL(url);
+    return u.host + u.pathname;
+  } catch {
+    return 'noma\'lum';
+  }
+}
+
+// Reels havolasi videoning o'zi emas, Instagram sahifasi bo'lishi mumkin (jonli logda shunday chiqdi).
+// Sahifadan video havolasini qidiramiz: og:video meta yoki JSON ichidagi "video_url".
+function findVideoInHtml(html) {
+  const decode = (s) => s.replace(/&amp;/g, '&').replace(/\\u0026/g, '&').replace(/\\\//g, '/');
+  const meta = html.match(/<meta[^>]+property=["']og:video(?::secure_url|:url)?["'][^>]*content=["']([^"']+)["']/i)
+    || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]*property=["']og:video(?::secure_url|:url)?["']/i);
+  if (meta) return decode(meta[1]);
+  const json = html.match(/"video_url"\s*:\s*"(https?:[^"]+)"/);
+  return json ? decode(json[1]) : null;
+}
+
+// Javob tanasini limitgacha o'qiydi; oshsa — null (oqim to'xtatiladi)
+async function readLimited(res, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of res.body) {
+    size += chunk.length;
+    if (size > limit) return null;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function downloadMedia(m, budget, fromPage = false) {
   try {
     const res = await fetch(m.url, { signal: AbortSignal.timeout(30_000) });
     const header = res.headers.get('content-type');
     const mimeType = mediaMimeType(m.type, header);
     const declared = Number(res.headers.get('content-length')) || 0;
-    if (!res.ok || !mimeType || declared > budget) {
-      await res.body?.cancel();
-      console.warn(`Media ochilmadi (${m.type}): HTTP ${res.status}, turi: ${header || 'noma\'lum'}, hajmi: ${declared} bayt`);
+    const where = safeWhere(res.url || m.url);
+    if (res.ok && !mimeType && !fromPage && /text\/html/i.test(header ?? '')) {
+      const html = await readLimited(res, 3_000_000);
+      const videoUrl = html && findVideoInHtml(html.toString('utf8'));
+      if (videoUrl) {
+        console.log(`Media sahifasidan video havolasi topildi (${m.type}): ${safeWhere(videoUrl)}`);
+        return downloadMedia({ ...m, url: videoUrl }, budget, true);
+      }
+      console.warn(`Media ochilmadi (${m.type}): video o'rniga sahifa keldi, unda video topilmadi — ${where}`);
       return null;
     }
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of res.body) {
-      size += chunk.length;
-      if (size > budget) {
-        console.warn(`Media juda katta (${m.type}): ${(MAX_MEDIA_BYTES / 1048576).toFixed(0)} MB chegaradan oshdi`);
-        return null;
-      }
-      chunks.push(chunk);
+    if (!res.ok || !mimeType || declared > budget) {
+      await res.body?.cancel();
+      console.warn(`Media ochilmadi (${m.type}): HTTP ${res.status}, turi: ${header || 'noma\'lum'}, hajmi: ${declared} bayt — ${where}`);
+      return null;
     }
-    return { mimeType, size, data: Buffer.concat(chunks).toString('base64') };
+    const data = await readLimited(res, budget);
+    if (!data) {
+      console.warn(`Media juda katta (${m.type}): ${(MAX_MEDIA_BYTES / 1048576).toFixed(0)} MB chegaradan oshdi`);
+      return null;
+    }
+    return { mimeType, size: data.length, data: data.toString('base64') };
   } catch (err) {
     console.warn(`Media yuklanmadi (${m.type}): ${err.message}`);
     return null;
@@ -437,7 +477,10 @@ async function handleEvent(body) {
         mid: msg.mid,
         text: msg.text,
         media: mediaOf(msg),
-        kinds: (msg.attachments ?? []).map((a) => a?.type).filter(Boolean),
+        // ilova turi va payload maydonlarining nomlari (qiymatlarisiz) — Instagram formatini logdan ko'rish uchun
+        kinds: (msg.attachments ?? [])
+          .filter((a) => a?.type)
+          .map((a) => (a.payload ? `${a.type}[${Object.keys(a.payload).join(',')}]` : a.type)),
       });
     }
   }
