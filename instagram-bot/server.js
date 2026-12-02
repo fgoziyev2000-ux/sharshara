@@ -24,11 +24,20 @@ const GEMINI_BASE_URL = env.GEMINI_BASE_URL || 'https://generativelanguage.googl
 const REPLY_DELAY_MINUTES = env.REPLY_DELAY_MINUTES ? Number(env.REPLY_DELAY_MINUTES) : 5;
 const REPLY_DELAY_MS = Math.max(0, REPLY_DELAY_MINUTES) * 60_000;
 const OWNER_PREFIX = '(Akkaunt egasi o\'zi yozgan)';
+// Video, reels va rasmlar Gemini'ga so'rov ichida yuboriladi. So'rov 20 MB dan oshmasligi kerak
+// (base64 hajmni ~1.33 barobar oshiradi), shuning uchun bitta javobdagi jami media 14 MB gacha.
+const MAX_MEDIA_BYTES = (env.MAX_MEDIA_MB ? Number(env.MAX_MEDIA_MB) : 14) * 1024 * 1024;
+// Bot ko'rib javob bera oladigan ilova turlari (Instagram webhook'dagi attachment type)
+const MEDIA_LABELS = {
+  video: 'Video', ig_reel: 'Reels', reel: 'Reels', image: 'Rasm', ig_post: 'Post', share: 'Post',
+  story_mention: 'Story (sahifani belgilagan)', story: 'Story', ig_story: 'Story', media: 'Media',
+};
+const VIDEO_TYPES = new Set(['video', 'ig_reel', 'reel']); // bularga ko'rgach ❤️ reaksiya qo'yiladi
 
 const MAX_TURNS = 12;        // har bir mijoz bo'yicha eslab qolinadigan oxirgi xabarlar soni
 const MAX_PART_LENGTH = 900; // Instagram bitta xabarga ~1000 belgi ruxsat beradi
 const FALLBACK_ANSWER = "Xabaringiz uchun rahmat! Tez orada javob beriladi.";
-const NON_TEXT_ANSWER = "Hozircha faqat matnli xabarlarni o'qiy olaman. Yozib yuboring, iltimos.";
+const NON_TEXT_ANSWER = "Bunday xabarni hozircha ocha olmayman — matn, rasm yoki video yuboring, iltimos.";
 
 // Repozitoriy ochiq bo'lgani uchun shaxsiy ma'lumotlarni Render'dagi BILIM o'zgaruvchisiga yozish mumkin —
 // u berilgan bo'lsa, bilim.md o'rniga o'sha ishlatiladi.
@@ -46,13 +55,14 @@ Qoidalar:
 - Karta raqami, parol yoki SMS kod hech qachon so'rama.
 - Sen sun'iy intellekt yordamchisan; so'rashsa yashirma.
 - Mavzudan tashqari yoki qo'pol gaplarga xushmuomala va qisqa javob ber.
+- Xabarga video, reels yoki rasm ilova qilingan bo'lsa, uni ko'rib chiq va do'stona, tabiiy munosabat bildir (kulgili bo'lsa kul, chiroyli yoki qiziq bo'lsa shuni ayt, unda savol bo'lsa javob ber). Videoni qayta hikoya qilma — bir-ikki gap yetarli. Media "ochib bo'lmadi" deb belgilangan bo'lsa, uni ko'ra olmaganingni qisqa ayt va mazmunini o'ylab topma.
 - Suhbat tarixida "${OWNER_PREFIX}" bilan boshlangan xabarlarni akkaunt egasining o'zi yozgan. Ularga zid gapirma va ularni takrorlama. Bu belgini o'z javobingda ishlatma.
 
 Ma'lumotlar:
 ${knowledge}`;
 
 const histories = new Map();   // mijoz id -> [{ role: 'user' | 'model', text }]
-const pending = new Map();     // mijoz id -> { accountId, texts, timer } — egasining javobi kutilayotgan xabarlar
+const pending = new Map();     // mijoz id -> { accountId, items, timer } — egasining javobi kutilayotgan xabarlar
 const ownerChats = new Set();  // egasi o'zi yozgan odamlar — ularga bot darhol yozmaydi, egasini kutadi
 const sendingTo = new Set();   // hozir bot javob yuborayotgan mijozlar
 const botMessageIds = new Set();
@@ -113,23 +123,26 @@ function validSignature(raw, header) {
   return expected.length === received.length && crypto.timingSafeEqual(expected, received);
 }
 
-async function askGemini(turns) {
+// mediaParts — oxirgi xabarga ilova qilingan video/rasmlar (faqat shu safar yuboriladi, tarixda saqlanmaydi)
+async function askGemini(turns, mediaParts = []) {
   try {
-    return await callGemini(GEMINI_MODEL, turns);
+    return await callGemini(GEMINI_MODEL, turns, mediaParts);
   } catch (err) {
     if (!err.retryable || !GEMINI_FALLBACK_MODEL || GEMINI_FALLBACK_MODEL === GEMINI_MODEL) throw err;
     console.warn(`${err.message} — zaxira model bilan qayta urinilmoqda: ${GEMINI_FALLBACK_MODEL}`);
-    return callGemini(GEMINI_FALLBACK_MODEL, turns);
+    return callGemini(GEMINI_FALLBACK_MODEL, turns, mediaParts);
   }
 }
 
-async function callGemini(model, turns) {
+async function callGemini(model, turns, mediaParts) {
+  const contents = toContents(turns);
+  if (mediaParts.length) contents.at(-1).parts.push(...mediaParts);
   const res = await fetch(`${GEMINI_BASE_URL}/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'x-goog-api-key': GEMINI_API_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents: toContents(turns),
+      contents,
       generationConfig: { temperature: 0.4, maxOutputTokens: 2048 },
     }),
   });
@@ -174,16 +187,20 @@ function splitText(text) {
   return parts;
 }
 
+function postToInstagram(accountId, body) {
+  return fetch(`${GRAPH_BASE_URL}/${accountId || IG_USER_ID || 'me'}/messages`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${IG_ACCESS_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
 async function sendMessage(accountId, recipientId, text) {
   sendingTo.add(recipientId);
   try {
     for (const part of splitText(text)) {
       rememberBotText(recipientId, part);
-      const res = await fetch(`${GRAPH_BASE_URL}/${accountId || IG_USER_ID || 'me'}/messages`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${IG_ACCESS_TOKEN}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ recipient: { id: recipientId }, message: { text: part } }),
-      });
+      const res = await postToInstagram(accountId, { recipient: { id: recipientId }, message: { text: part } });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(`Instagram xatosi ${res.status}: ${JSON.stringify(data.error ?? data)}`);
       if (data.message_id) remember(botMessageIds, data.message_id);
@@ -193,12 +210,110 @@ async function sendMessage(accountId, recipientId, text) {
   }
 }
 
-async function replyTo(accountId, senderId, text) {
+// Ko'rilgan videoga ❤️ reaksiya. Ishlamasa ham matnli javob yuborilaveradi.
+async function reactLove(accountId, recipientId, messageId) {
+  try {
+    const res = await postToInstagram(accountId, {
+      recipient: { id: recipientId },
+      sender_action: 'react',
+      payload: { message_id: messageId, reaction: 'love' },
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      console.warn(`Reaksiya qo'yilmadi ${res.status}: ${JSON.stringify(data.error ?? data)}`);
+    }
+  } catch (err) {
+    console.warn(`Reaksiya qo'yilmadi: ${err.message}`);
+  }
+}
+
+function mediaOf(msg) {
+  return (msg.attachments ?? [])
+    .filter((a) => MEDIA_LABELS[a?.type] && typeof a.payload?.url === 'string')
+    .map((a) => ({ type: a.type, url: a.payload.url, title: a.payload.title }));
+}
+
+function mediaLine(m, status = '') {
+  const caption = m.title ? ` (izohi: ${m.title})` : '';
+  return `[${MEDIA_LABELS[m.type]} yubordi${caption}${status}]`;
+}
+
+// Xabarning suhbat tarixi uchun matnli ko'rinishi (media baytlarisiz)
+function itemLines(item) {
+  return [...(item.text ? [item.text] : []), ...item.media.map((m) => mediaLine(m))];
+}
+
+function mediaMimeType(type, header) {
+  const mime = (header ?? '').split(';')[0].trim().toLowerCase();
+  if (mime.startsWith('video/') || mime.startsWith('image/')) return mime;
+  if (mime === '' || mime.endsWith('octet-stream')) {
+    if (VIDEO_TYPES.has(type)) return 'video/mp4';
+    if (type === 'image') return 'image/jpeg';
+  }
+  return null; // masalan, video o'rniga veb-sahifa kelgan
+}
+
+// Instagram CDN'dan video/rasmni yuklab oladi. Ochib bo'lmasa yoki juda katta bo'lsa — null.
+// Havola logga yozilmaydi (unda imzo bor).
+async function downloadMedia(m, budget) {
+  try {
+    const res = await fetch(m.url, { signal: AbortSignal.timeout(30_000) });
+    const header = res.headers.get('content-type');
+    const mimeType = mediaMimeType(m.type, header);
+    const declared = Number(res.headers.get('content-length')) || 0;
+    if (!res.ok || !mimeType || declared > budget) {
+      await res.body?.cancel();
+      console.warn(`Media ochilmadi (${m.type}): HTTP ${res.status}, turi: ${header || 'noma\'lum'}, hajmi: ${declared} bayt`);
+      return null;
+    }
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of res.body) {
+      size += chunk.length;
+      if (size > budget) {
+        console.warn(`Media juda katta (${m.type}): ${(MAX_MEDIA_BYTES / 1048576).toFixed(0)} MB chegaradan oshdi`);
+        return null;
+      }
+      chunks.push(chunk);
+    }
+    return { mimeType, size, data: Buffer.concat(chunks).toString('base64') };
+  } catch (err) {
+    console.warn(`Media yuklanmadi (${m.type}): ${err.message}`);
+    return null;
+  }
+}
+
+// Kelgan xabar(lar)ga javob: video/rasmlar yuklab olinib, matn bilan birga Gemini'ga beriladi
+async function respond(accountId, senderId, items) {
+  const lines = [];
+  const mediaParts = [];
+  const watchedVideos = new Set();
+  let budget = MAX_MEDIA_BYTES;
+  for (const item of items) {
+    if (item.text) lines.push(item.text);
+    for (const m of item.media) {
+      const file = await downloadMedia(m, budget);
+      if (!file) {
+        lines.push(mediaLine(m, ', lekin uni ochib bo\'lmadi'));
+        continue;
+      }
+      budget -= file.size;
+      mediaParts.push({ inlineData: { mimeType: file.mimeType, data: file.data } });
+      lines.push(mediaLine(m));
+      if (VIDEO_TYPES.has(m.type) && item.mid) watchedVideos.add(item.mid);
+    }
+  }
+  if (!lines.length) return sendMessage(accountId, senderId, NON_TEXT_ANSWER);
+  for (const mid of watchedVideos) await reactLove(accountId, senderId, mid);
+  await replyTo(accountId, senderId, lines.join('\n'), mediaParts);
+}
+
+async function replyTo(accountId, senderId, text, mediaParts = []) {
   const turns = histories.get(senderId) ?? [];
   turns.push({ role: 'user', text });
   let answer;
   try {
-    answer = await askGemini(turns);
+    answer = await askGemini(turns, mediaParts);
   } catch (err) {
     console.error(err.message);
     answer = FALLBACK_ANSWER;
@@ -212,25 +327,25 @@ async function replyTo(accountId, senderId, text) {
 // Egasi bu odam bilan o'zi yozishmagan bo'lsa — bot darhol javob beradi.
 // Yozishgan bo'lsa — egasining javobini REPLY_DELAY_MINUTES kutamiz. Vaqt birinchi javobsiz
 // xabardan hisoblanadi; shu orada kelgan xabarlarga bitta javob beriladi.
-function queueReply(accountId, senderId, text) {
+function queueReply(accountId, senderId, item) {
+  const from = `${senderId}${item.kinds.length ? ` (ilova: ${item.kinds.join(', ')})` : ''}`;
   if (!ownerChats.has(senderId)) {
-    console.log(`Xabar keldi: ${senderId} — egasi bu odamga yozmagan, bot darhol javob beradi.`);
-    const reply = text ? replyTo(accountId, senderId, text) : sendMessage(accountId, senderId, NON_TEXT_ANSWER);
-    reply.catch((err) => console.error(`Javob yuborilmadi (${senderId}):`, err.message));
+    console.log(`Xabar keldi: ${from} — egasi bu odamga yozmagan, bot darhol javob beradi.`);
+    respond(accountId, senderId, [item]).catch((err) => console.error(`Javob yuborilmadi (${senderId}):`, err.message));
     return;
   }
   let p = pending.get(senderId);
   if (!p) {
-    p = { accountId, texts: [], timer: null };
+    p = { accountId, items: [], timer: null };
     pending.set(senderId, p);
     p.timer = setTimeout(() => {
       flushPending(senderId).catch((err) => console.error(`Javob yuborilmadi (${senderId}):`, err.message));
     }, REPLY_DELAY_MS);
-    console.log(`Xabar keldi: ${senderId} — egasi bu odam bilan yozishgan, uning javobi ${REPLY_DELAY_MINUTES} daqiqa kutiladi.`);
+    console.log(`Xabar keldi: ${from} — egasi bu odam bilan yozishgan, uning javobi ${REPLY_DELAY_MINUTES} daqiqa kutiladi.`);
   } else {
-    console.log(`Xabar keldi: ${senderId} — kutish davom etyapti.`);
+    console.log(`Xabar keldi: ${from} — kutish davom etyapti.`);
   }
-  if (text) p.texts.push(text);
+  p.items.push(item);
 }
 
 async function flushPending(senderId) {
@@ -238,8 +353,7 @@ async function flushPending(senderId) {
   if (!p) return;
   pending.delete(senderId);
   console.log(`Egasi ${REPLY_DELAY_MINUTES} daqiqada javob bermadi — bot ${senderId} ga yozyapti.`);
-  if (!p.texts.length) return sendMessage(p.accountId, senderId, NON_TEXT_ANSWER);
-  await replyTo(p.accountId, senderId, p.texts.join('\n'));
+  await respond(p.accountId, senderId, p.items);
 }
 
 // Egasi o'zi yozdi: endi bu odam yozsa bot egasini kutadi; kutilayotgan javob bekor qilinadi,
@@ -252,7 +366,8 @@ function ownerReplied(customerId, text) {
   if (p) {
     clearTimeout(p.timer);
     pending.delete(customerId);
-    if (p.texts.length) turns.push({ role: 'user', text: p.texts.join('\n') });
+    const lines = p.items.flatMap(itemLines);
+    if (lines.length) turns.push({ role: 'user', text: lines.join('\n') });
     console.log(`Egasi o'zi javob berdi — bot ${customerId} ga yozmaydi.`);
   }
   if (text) turns.push({ role: 'model', text: `${OWNER_PREFIX}: ${text}` });
@@ -278,8 +393,13 @@ async function handleEvent(body) {
 
       const senderId = event.sender?.id;
       if (!senderId || senderId === entry.id) continue;
-      // Matn logga yozilmaydi — faqat kimdan kelgani
-      queueReply(entry.id, senderId, msg.text);
+      // Matn logga yozilmaydi — faqat kimdan kelgani va ilova turi
+      queueReply(entry.id, senderId, {
+        mid: msg.mid,
+        text: msg.text,
+        media: mediaOf(msg),
+        kinds: (msg.attachments ?? []).map((a) => a?.type).filter(Boolean),
+      });
     }
   }
 }
@@ -336,6 +456,7 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   const missing = ['VERIFY_TOKEN', 'APP_SECRET', 'IG_ACCESS_TOKEN', 'GEMINI_API_KEY'].filter((k) => !env[k]);
   console.log(`Instagram AI-bot ${PORT}-portda ishlayapti (model: ${GEMINI_MODEL}, Graph API: ${GRAPH_BASE_URL}, `
-    + `egasi yozishgan suhbatlarda uning javobi ${REPLY_DELAY_MINUTES} daqiqa kutiladi, boshqalarga darhol javob).`);
+    + `egasi yozishgan suhbatlarda uning javobi ${REPLY_DELAY_MINUTES} daqiqa kutiladi, boshqalarga darhol javob; `
+    + `video/rasm ${(MAX_MEDIA_BYTES / 1048576).toFixed(0)} MB gacha ko'riladi).`);
   if (missing.length) console.warn(`Diqqat, sozlanmagan: ${missing.join(', ')}`);
 });
