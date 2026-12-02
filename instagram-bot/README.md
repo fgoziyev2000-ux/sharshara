@@ -14,6 +14,7 @@ Tashqi kutubxonasiz, Node 20+ da ishlaydi. Narxi: $0 (Render bepul tarif + Gemin
   Video va reels'ga yana ❤️ reaksiya qo'yadi. Ovozli xabar va fayllarni hozircha ochmaydi.
 - Kimdir so'kinsa yoki haqorat qilsa: birinchi marta "nomaqbul so'zlarsiz gaplashaylik" deydi, yana so'kinsa —
   qisqa, keskin va kinoyali javob qaytaradi. O'zi so'kinmaydi (Instagram akkauntni bloklashi mumkin).
+  Faqat `DOSTLAR` ro'yxatidagi yaqin do'stlar so'kinsa — ogohlantirmaydi, xuddi shu ohangda hazil qilib qaytaradi.
 - Egasining o'zi yozgan gaplari suhbat tarixiga qo'shiladi, bot ularga zid gapirmaydi.
 - Gemini ishlamay qolsa: "Tez orada javob beriladi" deb yozadi.
 
@@ -28,6 +29,7 @@ Tashqi kutubxonasiz, Node 20+ da ishlaydi. Narxi: $0 (Render bepul tarif + Gemin
 | `GEMINI_FALLBACK_MODEL` | Ixtiyoriy, standart: `gemini-flash-lite-latest` — asosiy model band (503/429) bo'lsa ishlatiladi |
 | `REPLY_DELAY_MINUTES` | Ixtiyoriy, standart: `5` — egasi yozishgan suhbatlarda uning javobini necha daqiqa kutish (`0` — darhol javob) |
 | `MAX_MEDIA_MB` | Ixtiyoriy, standart: `14` — bitta javobda ko'riladigan video/rasmlarning jami hajmi (Gemini so'rovi 20 MB gacha) |
+| `DOSTLAR` | Ixtiyoriy. Hazillashib so'kinishadigan do'stlarning Instagram username'lari, vergul bilan (`ali,vali`). Repozitoriy ochiq — faqat Render'da saqlang |
 | `BILIM` | Ixtiyoriy. Shaxsiy ma'lumotlar uchun: bo'lsa, `bilim.md` o'rniga shu matn ishlatiladi (repozitoriy ochiq) |
 
 ## O'rnatish tartibi

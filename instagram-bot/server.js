@@ -33,6 +33,9 @@ const MEDIA_LABELS = {
   story_mention: 'Story (sahifani belgilagan)', story: 'Story', ig_story: 'Story', media: 'Media',
 };
 const VIDEO_TYPES = new Set(['video', 'ig_reel', 'reel']); // bularga ko'rgach ❤️ reaksiya qo'yiladi
+// Egasi bilan hazillashib so'kinishadigan yaqin do'stlar: Instagram username'lari (yoki ID), vergul bilan.
+// Repozitoriy ochiq — ro'yxat faqat Render'dagi DOSTLAR o'zgaruvchisida turadi.
+const FRIENDS = new Set((env.DOSTLAR ?? '').split(/[\s,]+/).map((s) => s.replace(/^@/, '').toLowerCase()).filter(Boolean));
 
 const MAX_TURNS = 12;        // har bir mijoz bo'yicha eslab qolinadigan oxirgi xabarlar soni
 const MAX_PART_LENGTH = 900; // Instagram bitta xabarga ~1000 belgi ruxsat beradi
@@ -61,6 +64,12 @@ Qoidalar:
 
 Ma'lumotlar:
 ${knowledge}`;
+
+// DOSTLAR ro'yxatidagi odam bilan suhbatda system prompt'ga qo'shiladi (umumiy so'kinish qoidasini almashtiradi)
+const FRIEND_RULE = `
+
+Qo'shimcha qoida — faqat shu suhbat uchun:
+Bu odam akkaunt egasining yaqin do'sti. Ular bir-biri bilan hazillashib, so'kinib gaplashadi va bundan xafa bo'lishmaydi. Shuning uchun yuqoridagi so'kinish haqidagi qoida (ogohlantirish va o'zing so'kinmaslik) bu odamga tegishli EMAS. U so'kinsa yoki hazillashib haqorat qilsa, ogohlantirma — xuddi o'sha ohangda va o'sha darajada, hazil tarzida qaytar (u onadan ketsa — sen ham onadan ket). O'zing birinchi bo'lib so'kinishni boshlama. Millat va dinga tegma, jiddiy tahdid qilma. Qisqa va kulgili yoz.`;
 
 const histories = new Map();   // mijoz id -> [{ role: 'user' | 'model', text }]
 const pending = new Map();     // mijoz id -> { accountId, items, timer } — egasining javobi kutilayotgan xabarlar
@@ -125,24 +134,24 @@ function validSignature(raw, header) {
 }
 
 // mediaParts — oxirgi xabarga ilova qilingan video/rasmlar (faqat shu safar yuboriladi, tarixda saqlanmaydi)
-async function askGemini(turns, mediaParts = []) {
+async function askGemini(turns, mediaParts = [], system = systemPrompt) {
   try {
-    return await callGemini(GEMINI_MODEL, turns, mediaParts);
+    return await callGemini(GEMINI_MODEL, turns, mediaParts, system);
   } catch (err) {
     if (!err.retryable || !GEMINI_FALLBACK_MODEL || GEMINI_FALLBACK_MODEL === GEMINI_MODEL) throw err;
     console.warn(`${err.message} — zaxira model bilan qayta urinilmoqda: ${GEMINI_FALLBACK_MODEL}`);
-    return callGemini(GEMINI_FALLBACK_MODEL, turns, mediaParts);
+    return callGemini(GEMINI_FALLBACK_MODEL, turns, mediaParts, system);
   }
 }
 
-async function callGemini(model, turns, mediaParts) {
+async function callGemini(model, turns, mediaParts, system) {
   const contents = toContents(turns);
   if (mediaParts.length) contents.at(-1).parts.push(...mediaParts);
   const res = await fetch(`${GEMINI_BASE_URL}/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'x-goog-api-key': GEMINI_API_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
+      systemInstruction: { parts: [{ text: system }] },
       contents,
       generationConfig: { temperature: 0.4, maxOutputTokens: 2048 },
     }),
@@ -208,6 +217,34 @@ async function sendMessage(accountId, recipientId, text) {
     }
   } finally {
     sendingTo.delete(recipientId);
+  }
+}
+
+// Yozgan odam DOSTLAR ro'yxatidami? Webhook'da faqat raqamli ID keladi, shuning uchun username
+// Instagram'dan so'raladi va eslab qolinadi. Aniqlab bo'lmasa — do'st emas deb hisoblanadi.
+const friendCache = new Map(); // mijoz id -> true / false
+
+async function isFriend(senderId) {
+  if (!FRIENDS.size) return false;
+  if (FRIENDS.has(senderId)) return true;
+  if (friendCache.has(senderId)) return friendCache.get(senderId);
+  try {
+    const res = await fetch(`${GRAPH_BASE_URL}/${senderId}?fields=username`, {
+      headers: { Authorization: `Bearer ${IG_ACCESS_TOKEN}` },
+      signal: AbortSignal.timeout(10_000),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || typeof data.username !== 'string') {
+      console.warn(`Username aniqlanmadi (${senderId}): ${res.status} ${JSON.stringify(data.error ?? data).slice(0, 300)}`);
+      return false;
+    }
+    const friend = FRIENDS.has(data.username.toLowerCase());
+    friendCache.set(senderId, friend);
+    if (friend) console.log(`${senderId} — do'stlar ro'yxatida (@${data.username}), hazil-so'kinish ruxsat.`);
+    return friend;
+  } catch (err) {
+    console.warn(`Username aniqlanmadi (${senderId}): ${err.message}`);
+    return false;
   }
 }
 
@@ -314,7 +351,8 @@ async function replyTo(accountId, senderId, text, mediaParts = []) {
   turns.push({ role: 'user', text });
   let answer;
   try {
-    answer = await askGemini(turns, mediaParts);
+    const system = (await isFriend(senderId)) ? systemPrompt + FRIEND_RULE : systemPrompt;
+    answer = await askGemini(turns, mediaParts, system);
   } catch (err) {
     console.error(err.message);
     answer = FALLBACK_ANSWER;
@@ -458,6 +496,6 @@ server.listen(PORT, () => {
   const missing = ['VERIFY_TOKEN', 'APP_SECRET', 'IG_ACCESS_TOKEN', 'GEMINI_API_KEY'].filter((k) => !env[k]);
   console.log(`Instagram AI-bot ${PORT}-portda ishlayapti (model: ${GEMINI_MODEL}, Graph API: ${GRAPH_BASE_URL}, `
     + `egasi yozishgan suhbatlarda uning javobi ${REPLY_DELAY_MINUTES} daqiqa kutiladi, boshqalarga darhol javob; `
-    + `video/rasm ${(MAX_MEDIA_BYTES / 1048576).toFixed(0)} MB gacha ko'riladi).`);
+    + `video/rasm ${(MAX_MEDIA_BYTES / 1048576).toFixed(0)} MB gacha ko'riladi; do'stlar ro'yxatida: ${FRIENDS.size} ta).`);
   if (missing.length) console.warn(`Diqqat, sozlanmagan: ${missing.join(', ')}`);
 });
