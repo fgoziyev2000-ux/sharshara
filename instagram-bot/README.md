@@ -10,6 +10,8 @@ Tashqi kutubxonasiz, Node 20+ da ishlaydi. Narxi: $0 (Render bepul tarif + Gemin
 - Egasi o'zi yozishmagan odamlarga darhol javob beradi.
 - Egasi o'zi yozgan odam yozsa — darhol yozmaydi, egasining javobini 5 daqiqa kutadi (`REPLY_DELAY_MINUTES`).
   Egasi shu vaqtda javob bersa — bot yozmaydi; javob bermasa — bot yozadi. Shu orada kelgan xabarlarga bitta javob beradi.
+- Video, reels va rasm yuborishsa — Gemini orqali ko'rib chiqadi va qisqa, do'stona munosabat bildiradi.
+  Video va reels'ga yana ❤️ reaksiya qo'yadi. Ovozli xabar va fayllarni hozircha ochmaydi.
 - Egasining o'zi yozgan gaplari suhbat tarixiga qo'shiladi, bot ularga zid gapirmaydi.
 - Gemini ishlamay qolsa: "Tez orada javob beriladi" deb yozadi.
 
@@ -23,6 +25,7 @@ Tashqi kutubxonasiz, Node 20+ da ishlaydi. Narxi: $0 (Render bepul tarif + Gemin
 | `GEMINI_MODEL` | Ixtiyoriy, standart: `gemini-flash-latest` |
 | `GEMINI_FALLBACK_MODEL` | Ixtiyoriy, standart: `gemini-flash-lite-latest` — asosiy model band (503/429) bo'lsa ishlatiladi |
 | `REPLY_DELAY_MINUTES` | Ixtiyoriy, standart: `5` — egasi yozishgan suhbatlarda uning javobini necha daqiqa kutish (`0` — darhol javob) |
+| `MAX_MEDIA_MB` | Ixtiyoriy, standart: `14` — bitta javobda ko'riladigan video/rasmlarning jami hajmi (Gemini so'rovi 20 MB gacha) |
 | `BILIM` | Ixtiyoriy. Shaxsiy ma'lumotlar uchun: bo'lsa, `bilim.md` o'rniga shu matn ishlatiladi (repozitoriy ochiq) |
 
 ## O'rnatish tartibi
@@ -44,6 +47,7 @@ Sog'lig'ini tekshirish: `http://localhost:3000/health` → `ok`.
 
 ## Cheklovlar
 - Render bepul tarifda server uzoq jim tursa uxlaydi — birinchi javob ~1 daqiqa kechikishi mumkin.
-- Gemini bepul tarifi kunlik so'rovlar soni bilan cheklangan.
+- Gemini bepul tarifi kunlik so'rovlar soni bilan cheklangan. Video ko'p token sarflaydi (1 daqiqalik video ≈ 6–18 ming token).
+- 14 MB dan katta video ko'rilmaydi — bot uni ocha olmaganini aytadi.
 - Suhbat tarixi va egasi kimga yozgani xotirada saqlanadi — server qayta ishga tushsa yoki uxlasa tozalanadi.
   Shundan keyin o'sha odam yozsa, egasi qayta yozmaguncha bot unga darhol javob beradi.
