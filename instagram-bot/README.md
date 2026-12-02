@@ -12,6 +12,8 @@ Tashqi kutubxonasiz, Node 20+ da ishlaydi. Narxi: $0 (Render bepul tarif + Gemin
   Egasi shu vaqtda javob bersa — bot yozmaydi; javob bermasa — bot yozadi. Shu orada kelgan xabarlarga bitta javob beradi.
 - Video, reels va rasm yuborishsa — Gemini orqali ko'rib chiqadi va qisqa, do'stona munosabat bildiradi.
   Video va reels'ga yana ❤️ reaksiya qo'yadi. Ovozli xabar va fayllarni hozircha ochmaydi.
+- Kimdir so'kinsa yoki haqorat qilsa: birinchi marta "nomaqbul so'zlarsiz gaplashaylik" deydi, yana so'kinsa —
+  qisqa, keskin va kinoyali javob qaytaradi. O'zi so'kinmaydi (Instagram akkauntni bloklashi mumkin).
 - Egasining o'zi yozgan gaplari suhbat tarixiga qo'shiladi, bot ularga zid gapirmaydi.
 - Gemini ishlamay qolsa: "Tez orada javob beriladi" deb yozadi.
 
