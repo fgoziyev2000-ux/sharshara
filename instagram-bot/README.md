@@ -53,5 +53,8 @@ Sog'lig'ini tekshirish: `http://localhost:3000/health` → `ok`.
 - Render bepul tarifda server uzoq jim tursa uxlaydi — birinchi javob ~1 daqiqa kechikishi mumkin.
 - Gemini bepul tarifi kunlik so'rovlar soni bilan cheklangan. Video ko'p token sarflaydi (1 daqiqalik video ≈ 6–18 ming token).
 - 14 MB dan katta video ko'rilmaydi — bot uni ocha olmaganini aytadi.
+- Reels uchun Instagram ba'zan videoning o'zini emas, sahifa havolasini beradi. Bot sahifadan video havolasini
+  (`og:video` yoki `video_url`) qidiradi; topolmasa — ocha olmaganini aytadi (logda `Media ochilmadi` chiqadi).
+- Instagram guruh chatlardagi xabarlarni botga yubormaydi — bot faqat shaxsiy (1:1) suhbatlarda javob beradi.
 - Suhbat tarixi va egasi kimga yozgani xotirada saqlanadi — server qayta ishga tushsa yoki uxlasa tozalanadi.
   Shundan keyin o'sha odam yozsa, egasi qayta yozmaguncha bot unga darhol javob beradi.
