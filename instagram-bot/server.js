@@ -27,11 +27,15 @@ const OWNER_PREFIX = '(Akkaunt egasi o\'zi yozgan)';
 // Video, reels va rasmlar Gemini'ga so'rov ichida yuboriladi. So'rov 20 MB dan oshmasligi kerak
 // (base64 hajmni ~1.33 barobar oshiradi), shuning uchun bitta javobdagi jami media 14 MB gacha.
 const MAX_MEDIA_BYTES = (env.MAX_MEDIA_MB ? Number(env.MAX_MEDIA_MB) : 14) * 1024 * 1024;
-// Bot ko'rib javob bera oladigan ilova turlari (Instagram webhook'dagi attachment type)
+// Bot ko'rib (eshitib) javob bera oladigan ilova turlari (Instagram webhook'dagi attachment type).
+// story_reply — attachment emas: odam akkauntdagi story'ga javob yozganda message.reply_to.story keladi.
 const MEDIA_LABELS = {
   video: 'Video', ig_reel: 'Reels', reel: 'Reels', image: 'Rasm', ig_post: 'Post', share: 'Post',
   story_mention: 'Story (sahifani belgilagan)', story: 'Story', ig_story: 'Story', media: 'Media',
+  audio: 'Ovozli xabar', story_reply: 'Story',
 };
+// Gemini audio/mp4 ni tanimaydi, lekin u m4a bilan bir xil format
+const AUDIO_MIME = { 'audio/mp4': 'audio/m4a', 'audio/x-m4a': 'audio/m4a', 'audio/mp4a-latm': 'audio/aac' };
 const VIDEO_TYPES = new Set(['video', 'ig_reel', 'reel']); // bularga ko'rgach ❤️ reaksiya qo'yiladi
 // Egasi bilan hazillashib so'kinishadigan yaqin do'stlar: Instagram username'lari (yoki ID), vergul bilan.
 // Repozitoriy ochiq — ro'yxat faqat Render'dagi DOSTLAR o'zgaruvchisida turadi.
@@ -40,7 +44,7 @@ const FRIENDS = new Set((env.DOSTLAR ?? '').split(/[\s,]+/).map((s) => s.replace
 const MAX_TURNS = 12;        // har bir mijoz bo'yicha eslab qolinadigan oxirgi xabarlar soni
 const MAX_PART_LENGTH = 900; // Instagram bitta xabarga ~1000 belgi ruxsat beradi
 const FALLBACK_ANSWER = "Xabaringiz uchun rahmat! Tez orada javob beriladi.";
-const NON_TEXT_ANSWER = "Bunday xabarni hozircha ocha olmayman — matn, rasm yoki video yuboring, iltimos.";
+const NON_TEXT_ANSWER = "Bunday xabarni hozircha ocha olmayman — matn, ovozli xabar, rasm yoki video yuboring, iltimos.";
 
 // Repozitoriy ochiq bo'lgani uchun shaxsiy ma'lumotlarni Render'dagi BILIM o'zgaruvchisiga yozish mumkin —
 // u berilgan bo'lsa, bilim.md o'rniga o'sha ishlatiladi.
@@ -60,7 +64,9 @@ Qoidalar:
 - Mavzudan tashqari gaplarga xushmuomala va qisqa javob ber.
 - Yozgan odam so'kinsa yoki haqorat qilsa: birinchi marta xotirjam, lekin aniq qilib nomaqbul so'z ishlatmaslikni so'ra (masalan: "Keling, nomaqbul so'zlarsiz gaplashaylik."). Suhbat tarixida bu haqda allaqachon aytgan bo'lsang va u yana so'kinsa yoki haqorat qilsa — endi yumshoq bo'lma: qisqa, keskin va kinoyali javob qaytar, o'zingni kamsittirib qo'yma. Lekin o'zing hech qachon so'kinma: behayo so'z, haqorat, ota-ona, millat yoki dinga tegadigan gap ishlatma.
 - Xabarga video, reels yoki rasm ilova qilingan bo'lsa, uni ko'rib chiq va do'stona, tabiiy munosabat bildir (kulgili bo'lsa kul, chiroyli yoki qiziq bo'lsa shuni ayt, unda savol bo'lsa javob ber). Videoni qayta hikoya qilma — bir-ikki gap yetarli. Media "ochib bo'lmadi" deb belgilangan bo'lsa, uni ko'ra olmaganingni qisqa ayt va mazmunini o'ylab topma.
-- Suhbat tarixida "${OWNER_PREFIX}" bilan boshlangan xabarlarni akkaunt egasining o'zi yozgan. Ularga zid gapirma va ularni takrorlama. Bu belgini o'z javobingda ishlatma.
+- Ovozli xabar ilova qilingan bo'lsa, uni tinglab, aytilgan gapga xuddi yozib yuborilgandek javob ber. Uni so'zma-so'z qayta yozma.
+- "[Story'ga javob yozdi]" — odam akkauntdagi story'ga javob yozgan. Story ilova qilingan bo'lsa, uni ko'rib, odamning gapiga story mazmuniga mos javob ber.
+- Suhbat tarixida "${OWNER_PREFIX}" bilan boshlangan xabarlarni akkaunt egasining o'zi yozgan. Ularga zid gapirma va ularni takrorlama. Bu belgini o'z javobingda ishlatma. Ularning yozish uslubiga (so'zlar, qisqalik, norasmiylik) o'xshab yoz.
 
 Ma'lumotlar:
 ${knowledge}`;
@@ -70,6 +76,25 @@ const FRIEND_RULE = `
 
 Qo'shimcha qoida — faqat shu suhbat uchun:
 Bu odam akkaunt egasining yaqin do'sti. Ular bir-biri bilan hazillashib, so'kinib gaplashadi va bundan xafa bo'lishmaydi. Shuning uchun yuqoridagi so'kinish haqidagi qoida (ogohlantirish va o'zing so'kinmaslik) bu odamga tegishli EMAS. U so'kinsa yoki hazillashib haqorat qilsa, ogohlantirma — xuddi o'sha ohangda va o'sha darajada, hazil tarzida qaytar (u onadan ketsa — sen ham onadan ket). O'zing birinchi bo'lib so'kinishni boshlama. Millat va dinga tegma, jiddiy tahdid qilma. Qisqa va kulgili yoz.`;
+
+// Bot yuborgan har bir xabar oxiriga ko'rinmas belgi qo'shiladi. Shu tufayli server qayta ishga tushgandan
+// keyin ham Instagram'dagi suhbat tarixida bot xabarini egasi o'zi yozganidan ajratsa bo'ladi.
+const BOT_MARK = '​';
+const stripMark = (s) => String(s ?? '').replaceAll(BOT_MARK, '');
+// Shu vaqtdan oldingi xabarlarda belgi yo'q (eski versiya) — ularning muallifi aniq emas
+const MARK_SINCE = Date.parse(env.MARK_SINCE || '2026-12-04T00:00:00Z');
+// Egasi shu vaqt ichida o'zi yozgan bo'lsa, tiklangan suhbat "egasi yozishgan suhbat" hisoblanadi
+const OWNER_ACTIVE_MS = 24 * 3600_000;
+
+// Egasining yozish uslubini o'rganish: uning o'zi yozgan xabarlaridan Gemini uslub tavsifini chiqaradi
+// (ma'lumotsiz — faqat uslub), bot shunga o'xshab yozadi.
+const STYLE_MIN_SAMPLES = 8;
+const STYLE_PROMPT = `Quyida bir odamning Instagram Direct'da yozgan xabarlari ("---" bilan ajratilgan). Uning YOZISH USLUBINI 3-5 ta qisqa bandda tasvirla: qaysi tilda va yozuvda yozadi, qanchalik norasmiy, gaplari uzun yoki qisqaligi, katta-kichik harf va tinish belgilari, emoji, tez-tez ishlatadigan so'z va iboralari (salomlashish, rozilik, kulish, murojaat). Xabarlardagi MA'LUMOTNI — ismlar, joylar, rejalar, raqamlar, voqealar — YOZMA. Faqat bandlarni qaytar.`;
+const ownerSamples = [];
+let ownerStyle = '';
+let samplesAdded = 0;
+let samplesAtStyle = 0;
+let styleBusy = false;
 
 const histories = new Map();   // mijoz id -> [{ role: 'user' | 'model', text }]
 const pending = new Map();     // mijoz id -> { accountId, items, timer } — egasining javobi kutilayotgan xabarlar
@@ -89,14 +114,25 @@ function rememberBotText(recipientId, text) {
   recentBotTexts.set(recipientId, list);
 }
 
-function isOwnEcho(customerId, msg) {
-  if (botMessageIds.has(msg.mid) || sendingTo.has(customerId)) return true;
+function matchRecentBotText(customerId, text) {
   const now = Date.now();
   const list = recentBotTexts.get(customerId) ?? [];
-  const i = list.findIndex((x) => x.text === msg.text && now - x.at < OWN_ECHO_WINDOW_MS);
+  const i = list.findIndex((x) => x.text === stripMark(text) && now - x.at < OWN_ECHO_WINDOW_MS);
   if (i === -1) return false;
   list.splice(i, 1);
   return true;
+}
+
+let markWarned = false;
+function isOwnEcho(customerId, msg) {
+  if (msg.text?.includes(BOT_MARK)) return true;
+  const own = botMessageIds.has(msg.mid) || sendingTo.has(customerId) || matchRecentBotText(customerId, msg.text);
+  if (own && msg.text && !markWarned) {
+    markWarned = true;
+    console.warn('Diqqat: Instagram bot xabaridagi ko\'rinmas belgini olib tashladi — server qayta ishga tushgach '
+      + 'bot o\'z eski xabarlarini egasinikidan ajrata olmaydi.');
+  }
+  return own;
 }
 
 function remember(set, value) {
@@ -210,7 +246,7 @@ async function sendMessage(accountId, recipientId, text) {
   try {
     for (const part of splitText(text)) {
       rememberBotText(recipientId, part);
-      const res = await postToInstagram(accountId, { recipient: { id: recipientId }, message: { text: part } });
+      const res = await postToInstagram(accountId, { recipient: { id: recipientId }, message: { text: part + BOT_MARK } });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(`Instagram xatosi ${res.status}: ${JSON.stringify(data.error ?? data)}`);
       if (data.message_id) remember(botMessageIds, data.message_id);
@@ -249,6 +285,93 @@ async function isFriend(senderId) {
   }
 }
 
+// ---- Egasining yozish uslubi ----
+function addOwnerSample(text) {
+  const t = stripMark(text).trim();
+  if (!t || t.length > 300) return;
+  ownerSamples.push(t);
+  if (ownerSamples.length > 40) ownerSamples.shift();
+  samplesAdded++;
+  maybeLearnStyle();
+}
+
+function maybeLearnStyle() {
+  if (styleBusy || ownerSamples.length < STYLE_MIN_SAMPLES) return;
+  if (ownerStyle && samplesAdded - samplesAtStyle < 20) return; // har 20 ta yangi xabarda yangilanadi
+  styleBusy = true;
+  samplesAtStyle = samplesAdded;
+  askGemini([{ role: 'user', text: ownerSamples.join('\n---\n') }], [], STYLE_PROMPT)
+    .then((style) => {
+      ownerStyle = style.trim().slice(0, 800);
+      console.log(`Egasining yozish uslubi yangilandi (${ownerSamples.length} ta xabardan).`);
+    })
+    .catch((err) => console.warn(`Uslub aniqlanmadi: ${err.message}`))
+    .finally(() => { styleBusy = false; });
+}
+
+function systemFor(friend) {
+  let system = systemPrompt;
+  if (ownerStyle) {
+    system += `\n\nEgasining yozish uslubi — javoblaringni shunga o'xshatib yoz (bu faqat uslub, undagi so'zlarni ma'lumot sifatida ishlatma):\n${ownerStyle}`;
+  }
+  if (friend) system += FRIEND_RULE;
+  return system;
+}
+
+// ---- Server qayta ishga tushganda suhbatni Instagram'dan tiklash ----
+const restored = new Map(); // mijoz id -> tiklash Promise'i (har bir odam uchun bir marta)
+
+function parseTime(s) {
+  const t = Date.parse(String(s ?? '').replace(/([+-]\d{2})(\d{2})$/, '$1:$2')); // "+0000" -> "+00:00"
+  return Number.isNaN(t) ? 0 : t;
+}
+
+async function fetchConversation(accountId, senderId) {
+  const fields = 'messages.limit(20){id,message,from,created_time}';
+  const url = `${GRAPH_BASE_URL}/${accountId || IG_USER_ID || 'me'}/conversations?platform=instagram`
+    + `&user_id=${encodeURIComponent(senderId)}&fields=${encodeURIComponent(fields)}`;
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${IG_ACCESS_TOKEN}` }, signal: AbortSignal.timeout(10_000) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`${res.status} ${JSON.stringify(data.error ?? data).slice(0, 300)}`);
+  return data.data?.[0]?.messages?.data ?? [];
+}
+
+async function restoreConversation(accountId, senderId, item) {
+  const messages = await fetchConversation(accountId, senderId);
+  const now = Date.now();
+  const turns = [];
+  let ownerRecent = false;
+  for (const m of [...messages].reverse()) { // Instagram eng yangisini birinchi beradi
+    if (item?.mid && m.id === item.mid) continue; // hozir kelgan xabar alohida qo'shiladi
+    const raw = typeof m.message === 'string' ? m.message : '';
+    const text = stripMark(raw).trim() || '[media]';
+    if (m.from?.id === senderId) {
+      turns.push({ role: 'user', text });
+    } else if (raw.includes(BOT_MARK) || parseTime(m.created_time) < MARK_SINCE) {
+      turns.push({ role: 'model', text }); // bot yozgan (yoki eski, muallifi noma'lum)
+    } else {
+      turns.push({ role: 'model', text: `${OWNER_PREFIX}: ${text}` }); // belgisiz — egasining o'zi yozgan
+      if (raw.trim()) addOwnerSample(raw);
+      if (now - parseTime(m.created_time) < OWNER_ACTIVE_MS) ownerRecent = true;
+    }
+  }
+  // Hozirgi xabar boshqa ID bilan ro'yxatda bo'lishi mumkin — oxirida takrorlanmasin
+  if (item?.text && turns.at(-1)?.role === 'user' && turns.at(-1).text === item.text.trim()) turns.pop();
+  if (!turns.length) return;
+  if (ownerRecent) ownerChats.add(senderId);
+  saveHistory(senderId, turns);
+  console.log(`${senderId} bilan suhbat Instagram'dan tiklandi: ${turns.length} ta xabar`
+    + `${ownerRecent ? ', egasi so\'nggi 24 soatda yozgan' : ''}.`);
+}
+
+function ensureRestored(accountId, senderId, item) {
+  if (!restored.has(senderId)) {
+    restored.set(senderId, restoreConversation(accountId, senderId, item)
+      .catch((err) => console.warn(`Suhbat tarixi tiklanmadi (${senderId}): ${err.message}`)));
+  }
+  return restored.get(senderId);
+}
+
 // Ko'rilgan videoga ❤️ reaksiya. Ishlamasa ham matnli javob yuborilaveradi.
 async function reactLove(accountId, recipientId, messageId) {
   try {
@@ -267,27 +390,36 @@ async function reactLove(accountId, recipientId, messageId) {
 }
 
 function mediaOf(msg) {
-  return (msg.attachments ?? [])
+  const media = (msg.attachments ?? [])
     .filter((a) => MEDIA_LABELS[a?.type] && typeof a.payload?.url === 'string')
     .map((a) => ({ type: a.type, url: a.payload.url, title: a.payload.title }));
+  // Akkauntdagi story'ga javob: story'ning o'zi (rasm yoki video) ham ko'rib chiqiladi
+  const story = msg.reply_to?.story;
+  if (typeof story?.url === 'string') media.unshift({ type: 'story_reply', url: story.url });
+  return media;
 }
 
-function mediaLine(m, status = '') {
+function mediaLine(m, failed = false) {
+  if (m.type === 'story_reply') return `[Story'ga javob yozdi${failed ? ', lekin story\'ni ochib bo\'lmadi' : ''}]`;
   const caption = m.title ? ` (izohi: ${m.title})` : '';
-  return `[${MEDIA_LABELS[m.type]} yubordi${caption}${status}]`;
+  return `[${MEDIA_LABELS[m.type]} yubordi${caption}${failed ? ', lekin uni ochib bo\'lmadi' : ''}]`;
 }
 
 // Xabarning suhbat tarixi uchun matnli ko'rinishi (media baytlarisiz)
 function itemLines(item) {
-  return [...(item.text ? [item.text] : []), ...item.media.map((m) => mediaLine(m))];
+  const story = item.media.filter((m) => m.type === 'story_reply').map((m) => mediaLine(m));
+  const rest = item.media.filter((m) => m.type !== 'story_reply').map((m) => mediaLine(m));
+  return [...story, ...(item.text ? [item.text] : []), ...rest];
 }
 
 function mediaMimeType(type, header) {
   const mime = (header ?? '').split(';')[0].trim().toLowerCase();
   if (mime.startsWith('video/') || mime.startsWith('image/')) return mime;
+  if (mime.startsWith('audio/')) return AUDIO_MIME[mime] ?? mime;
   if (mime === '' || mime.endsWith('octet-stream')) {
     if (VIDEO_TYPES.has(type)) return 'video/mp4';
     if (type === 'image') return 'image/jpeg';
+    if (type === 'audio') return 'audio/m4a';
   }
   return null; // masalan, video o'rniga veb-sahifa kelgan
 }
@@ -385,18 +517,21 @@ async function respond(accountId, senderId, items) {
   const watchedVideos = new Set();
   let budget = MAX_MEDIA_BYTES;
   for (const item of items) {
-    if (item.text) lines.push(item.text);
+    const before = []; // story'ga javob belgisi gapdan oldin turadi
+    const after = [];
     for (const m of item.media) {
       const file = await downloadMedia(m, budget);
+      const where = m.type === 'story_reply' ? before : after;
       if (!file) {
-        lines.push(mediaLine(m, ', lekin uni ochib bo\'lmadi'));
+        where.push(mediaLine(m, true));
         continue;
       }
       budget -= file.size;
       mediaParts.push({ inlineData: { mimeType: file.mimeType, data: file.data } });
-      lines.push(mediaLine(m));
+      where.push(mediaLine(m));
       if (VIDEO_TYPES.has(m.type) && item.mid) watchedVideos.add(item.mid);
     }
+    lines.push(...before, ...(item.text ? [item.text] : []), ...after);
   }
   if (!lines.length) return sendMessage(accountId, senderId, NON_TEXT_ANSWER);
   for (const mid of watchedVideos) await reactLove(accountId, senderId, mid);
@@ -408,7 +543,7 @@ async function replyTo(accountId, senderId, text, mediaParts = []) {
   turns.push({ role: 'user', text });
   let answer;
   try {
-    const system = (await isFriend(senderId)) ? systemPrompt + FRIEND_RULE : systemPrompt;
+    const system = systemFor(await isFriend(senderId));
     answer = await askGemini(turns, mediaParts, system);
   } catch (err) {
     console.error(err.message);
@@ -466,7 +601,10 @@ function ownerReplied(customerId, text) {
     if (lines.length) turns.push({ role: 'user', text: lines.join('\n') });
     console.log(`Egasi o'zi javob berdi — bot ${customerId} ga yozmaydi.`);
   }
-  if (text) turns.push({ role: 'model', text: `${OWNER_PREFIX}: ${text}` });
+  if (text) {
+    turns.push({ role: 'model', text: `${OWNER_PREFIX}: ${text}` });
+    addOwnerSample(text);
+  }
   saveHistory(customerId, turns);
 }
 
@@ -490,15 +628,21 @@ async function handleEvent(body) {
       const senderId = event.sender?.id;
       if (!senderId || senderId === entry.id) continue;
       // Matn logga yozilmaydi — faqat kimdan kelgani va ilova turi
-      queueReply(entry.id, senderId, {
+      const item = {
         mid: msg.mid,
         text: msg.text,
         media: mediaOf(msg),
         // ilova turi va payload maydonlarining nomlari (qiymatlarisiz) — Instagram formatini logdan ko'rish uchun
-        kinds: (msg.attachments ?? [])
-          .filter((a) => a?.type)
-          .map((a) => (a.payload ? `${a.type}[${Object.keys(a.payload).join(',')}]` : a.type)),
-      });
+        kinds: [
+          ...(msg.reply_to?.story ? ['story_reply'] : []),
+          ...(msg.attachments ?? [])
+            .filter((a) => a?.type)
+            .map((a) => (a.payload ? `${a.type}[${Object.keys(a.payload).join(',')}]` : a.type)),
+        ],
+      };
+      // Server qayta ishga tushgan bo'lsa — avval shu odam bilan suhbatni Instagram'dan tiklaymiz
+      await ensureRestored(entry.id, senderId, item);
+      queueReply(entry.id, senderId, item);
     }
   }
 }
