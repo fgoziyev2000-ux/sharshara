@@ -11,12 +11,19 @@ Tashqi kutubxonasiz, Node 20+ da ishlaydi. Narxi: $0 (Render bepul tarif + Gemin
 - Egasi o'zi yozgan odam yozsa — darhol yozmaydi, egasining javobini 5 daqiqa kutadi (`REPLY_DELAY_MINUTES`).
   Egasi shu vaqtda javob bersa — bot yozmaydi; javob bermasa — bot yozadi. Shu orada kelgan xabarlarga bitta javob beradi.
 - Video, reels va rasm yuborishsa — Gemini orqali ko'rib chiqadi va qisqa, do'stona munosabat bildiradi.
-  Video va reels'ga yana ❤️ reaksiya qo'yadi. Ovozli xabar va fayllarni hozircha ochmaydi.
+  Video va reels'ga yana ❤️ reaksiya qo'yadi. Fayllarni hozircha ochmaydi.
+- Ovozli xabarni eshitib, aytilgan gapga javob beradi.
+- Story'ga javob yozishsa — o'sha story'ni ko'rib, unga mos javob beradi.
   Ketma-ket video tashlashsa — faqat birinchisiga bir marta yozadi, keyingilariga faqat ❤️ (matn bilan kelsa — javob beradi).
 - Kimdir so'kinsa yoki haqorat qilsa: birinchi marta "nomaqbul so'zlarsiz gaplashaylik" deydi, yana so'kinsa —
   qisqa, keskin va kinoyali javob qaytaradi. O'zi so'kinmaydi (Instagram akkauntni bloklashi mumkin).
   Faqat `DOSTLAR` ro'yxatidagi yaqin do'stlar so'kinsa — ogohlantirmaydi, xuddi shu ohangda hazil qilib qaytaradi.
 - Egasining o'zi yozgan gaplari suhbat tarixiga qo'shiladi, bot ularga zid gapirmaydi.
+- Egasining yozish uslubini o'rganadi: uning o'zi yozgan 8+ xabaridan Gemini uslub tavsifini chiqaradi
+  (ma'lumotsiz — faqat uslub) va bot shunga o'xshab yozadi.
+- Server uxlab/qayta ishga tushib xotira o'chsa — odam yozganda u bilan oxirgi 20 ta xabarni Instagram'dan
+  o'qib, suhbatni va "egasi so'nggi 24 soatda yozganmi"ni tiklaydi. Bot o'z xabarlari oxiriga ko'rinmas
+  belgi (U+200B) qo'yadi — shunga qarab o'z xabarini egasinikidan ajratadi.
 - Gemini ishlamay qolsa: "Tez orada javob beriladi" deb yozadi.
 
 ## Sozlamalar (Render → Environment)
@@ -57,5 +64,6 @@ Sog'lig'ini tekshirish: `http://localhost:3000/health` → `ok`.
 - Reels uchun Instagram ba'zan videoning o'zini emas, sahifa havolasini beradi. Bot sahifadan video havolasini
   (`og:video` yoki `video_url`) qidiradi; topolmasa — ocha olmaganini aytadi (logda `Media ochilmadi` chiqadi).
 - Instagram guruh chatlardagi xabarlarni botga yubormaydi — bot faqat shaxsiy (1:1) suhbatlarda javob beradi.
-- Suhbat tarixi va egasi kimga yozgani xotirada saqlanadi — server qayta ishga tushsa yoki uxlasa tozalanadi.
-  Shundan keyin o'sha odam yozsa, egasi qayta yozmaguncha bot unga darhol javob beradi.
+- Suhbat tarixi xotirada saqlanadi; server qayta ishga tushsa, Instagram'dan tiklanadi (Conversations API).
+  Tiklab bo'lmasa (logda `Suhbat tarixi tiklanmadi`), egasi qayta yozmaguncha bot o'sha odamga darhol javob beradi.
+  Egasining uslubi va "video izohi berilgan"lar ro'yxati qayta ishga tushganda yangidan yig'iladi.
