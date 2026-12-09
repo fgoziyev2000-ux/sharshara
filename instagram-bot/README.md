@@ -15,6 +15,8 @@ Tashqi kutubxonasiz, Node 20+ da ishlaydi. Narxi: $0 (Render bepul tarif + Gemin
 - Ovozli xabarni eshitib, aytilgan gapga javob beradi.
 - Story'ga javob yozishsa — o'sha story'ni ko'rib, unga mos javob beradi.
   Ketma-ket video tashlashsa — faqat birinchisiga bir marta yozadi, keyingilariga faqat ❤️ (matn bilan kelsa — javob beradi).
+  `VIDEOGA_YOZMA` ro'yxatidagi odamlar video/reels tashlasa — bot umuman javob bermaydi (na matn, na ❤️);
+  ularning matn va rasmlariga odatdagidek javob beradi.
 - Kimdir so'kinsa yoki haqorat qilsa: birinchi marta "nomaqbul so'zlarsiz gaplashaylik" deydi, yana so'kinsa —
   qisqa, keskin va kinoyali javob qaytaradi. O'zi so'kinmaydi (Instagram akkauntni bloklashi mumkin).
   Faqat `DOSTLAR` ro'yxatidagi yaqin do'stlar so'kinsa — ogohlantirmaydi, xuddi shu ohangda hazil qilib qaytaradi.
@@ -38,6 +40,7 @@ Tashqi kutubxonasiz, Node 20+ da ishlaydi. Narxi: $0 (Render bepul tarif + Gemin
 | `REPLY_DELAY_MINUTES` | Ixtiyoriy, standart: `5` — egasi yozishgan suhbatlarda uning javobini necha daqiqa kutish (`0` — darhol javob) |
 | `MAX_MEDIA_MB` | Ixtiyoriy, standart: `14` — bitta javobda ko'riladigan video/rasmlarning jami hajmi (Gemini so'rovi 20 MB gacha) |
 | `DOSTLAR` | Ixtiyoriy. Hazillashib so'kinishadigan do'stlarning Instagram username'lari, vergul bilan (`ali,vali`). Repozitoriy ochiq — faqat Render'da saqlang |
+| `VIDEOGA_YOZMA` | Ixtiyoriy. Video/reels tashlasa bot javob bermaydigan odamlarning username'lari, vergul bilan. Faqat Render'da saqlang |
 | `BILIM` | Ixtiyoriy. Shaxsiy ma'lumotlar uchun: bo'lsa, `bilim.md` o'rniga shu matn ishlatiladi (repozitoriy ochiq) |
 
 ## O'rnatish tartibi
