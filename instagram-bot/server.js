@@ -37,9 +37,12 @@ const MEDIA_LABELS = {
 // Gemini audio/mp4 ni tanimaydi, lekin u m4a bilan bir xil format
 const AUDIO_MIME = { 'audio/mp4': 'audio/m4a', 'audio/x-m4a': 'audio/m4a', 'audio/mp4a-latm': 'audio/aac' };
 const VIDEO_TYPES = new Set(['video', 'ig_reel', 'reel']); // bularga ko'rgach ❤️ reaksiya qo'yiladi
-// Egasi bilan hazillashib so'kinishadigan yaqin do'stlar: Instagram username'lari (yoki ID), vergul bilan.
-// Repozitoriy ochiq — ro'yxat faqat Render'dagi DOSTLAR o'zgaruvchisida turadi.
-const FRIENDS = new Set((env.DOSTLAR ?? '').split(/[\s,]+/).map((s) => s.replace(/^@/, '').toLowerCase()).filter(Boolean));
+// Instagram username'lari (yoki ID) ro'yxati, vergul bilan. Repozitoriy ochiq — ro'yxatlar faqat Render'da turadi.
+const userList = (value) => new Set((value ?? '').split(/[\s,]+/).map((s) => s.replace(/^@/, '').toLowerCase()).filter(Boolean));
+// Egasi bilan hazillashib so'kinishadigan yaqin do'stlar
+const FRIENDS = userList(env.DOSTLAR);
+// Egasining iltimosi: bu odamlar video/reels yuborsa, bot umuman javob bermaydi (na matn, na ❤️)
+const NO_VIDEO_USERS = userList(env.VIDEOGA_YOZMA);
 
 const MAX_TURNS = 12;        // har bir mijoz bo'yicha eslab qolinadigan oxirgi xabarlar soni
 const MAX_PART_LENGTH = 900; // Instagram bitta xabarga ~1000 belgi ruxsat beradi
@@ -256,14 +259,24 @@ async function sendMessage(accountId, recipientId, text) {
   }
 }
 
-// Yozgan odam DOSTLAR ro'yxatidami? Webhook'da faqat raqamli ID keladi, shuning uchun username
-// Instagram'dan so'raladi va eslab qolinadi. Aniqlab bo'lmasa — do'st emas deb hisoblanadi.
-const friendCache = new Map(); // mijoz id -> true / false
+// Webhook'da faqat raqamli ID keladi, shuning uchun username Instagram'dan so'raladi va eslab qolinadi.
+// Aniqlab bo'lmasa — null (keyingi xabarda yana so'raladi), odam hech qaysi ro'yxatda emas deb hisoblanadi.
+const usernameCache = new Map(); // mijoz id -> Promise<username (kichik harflarda) | null>
 
-async function isFriend(senderId) {
-  if (!FRIENDS.size) return false;
-  if (FRIENDS.has(senderId)) return true;
-  if (friendCache.has(senderId)) return friendCache.get(senderId);
+// Bir vaqtda kelgan xabarlar uchun Instagram'dan bir marta so'raladi; aniqlanmasa — keyingi xabarda qayta
+function usernameOf(senderId) {
+  let p = usernameCache.get(senderId);
+  if (!p) {
+    p = fetchUsername(senderId).then((username) => {
+      if (username === null) usernameCache.delete(senderId);
+      return username;
+    });
+    usernameCache.set(senderId, p);
+  }
+  return p;
+}
+
+async function fetchUsername(senderId) {
   try {
     const res = await fetch(`${GRAPH_BASE_URL}/${senderId}?fields=username`, {
       headers: { Authorization: `Bearer ${IG_ACCESS_TOKEN}` },
@@ -272,18 +285,31 @@ async function isFriend(senderId) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok || typeof data.username !== 'string') {
       console.warn(`Username aniqlanmadi (${senderId}): ${res.status} ${JSON.stringify(data.error ?? data).slice(0, 300)}`);
-      return false;
+      return null;
     }
-    const friend = FRIENDS.has(data.username.toLowerCase());
-    friendCache.set(senderId, friend);
+    const username = data.username.toLowerCase();
     // Kim qaysi ID ekanini logdan bilish uchun (har bir odam uchun bir marta)
-    console.log(`${senderId} — @${data.username}${friend ? ' (do\'stlar ro\'yxatida, hazil-so\'kinish ruxsat)' : ''}.`);
-    return friend;
+    const lists = [
+      ...(FRIENDS.has(username) ? ['do\'stlar ro\'yxatida, hazil-so\'kinish ruxsat'] : []),
+      ...(NO_VIDEO_USERS.has(username) ? ['videolariga javob berilmaydi'] : []),
+    ];
+    console.log(`${senderId} — @${data.username}${lists.length ? ` (${lists.join('; ')})` : ''}.`);
+    return username;
   } catch (err) {
     console.warn(`Username aniqlanmadi (${senderId}): ${err.message}`);
-    return false;
+    return null;
   }
 }
+
+// Yozgan odam ro'yxatdami? Ro'yxat bo'sh bo'lsa, Instagram'dan so'ramaymiz.
+async function inList(list, senderId) {
+  if (!list.size) return false;
+  if (list.has(senderId)) return true;
+  const username = await usernameOf(senderId);
+  return username !== null && list.has(username);
+}
+
+const isFriend = (senderId) => inList(FRIENDS, senderId);
 
 // ---- Egasining yozish uslubi ----
 function addOwnerSample(text) {
@@ -640,6 +666,14 @@ async function handleEvent(body) {
             .map((a) => (a.payload ? `${a.type}[${Object.keys(a.payload).join(',')}]` : a.type)),
         ],
       };
+      // VIDEOGA_YOZMA ro'yxatidagi odamning videolari tashlab yuboriladi; faqat video bo'lsa — bot jim turadi
+      if (item.media.some((m) => VIDEO_TYPES.has(m.type)) && await inList(NO_VIDEO_USERS, senderId)) {
+        item.media = item.media.filter((m) => !VIDEO_TYPES.has(m.type));
+        if (!item.text && !item.media.length) {
+          console.log(`Xabar keldi: ${senderId} (ilova: ${item.kinds.join(', ')}) — VIDEOGA_YOZMA ro'yxatida, bot javob bermaydi.`);
+          continue;
+        }
+      }
       // Server qayta ishga tushgan bo'lsa — avval shu odam bilan suhbatni Instagram'dan tiklaymiz
       await ensureRestored(entry.id, senderId, item);
       queueReply(entry.id, senderId, item);
@@ -700,6 +734,6 @@ server.listen(PORT, () => {
   const missing = ['VERIFY_TOKEN', 'APP_SECRET', 'IG_ACCESS_TOKEN', 'GEMINI_API_KEY'].filter((k) => !env[k]);
   console.log(`Instagram AI-bot ${PORT}-portda ishlayapti (model: ${GEMINI_MODEL}, Graph API: ${GRAPH_BASE_URL}, `
     + `egasi yozishgan suhbatlarda uning javobi ${REPLY_DELAY_MINUTES} daqiqa kutiladi, boshqalarga darhol javob; `
-    + `video/rasm ${(MAX_MEDIA_BYTES / 1048576).toFixed(0)} MB gacha ko'riladi; do'stlar ro'yxatida: ${FRIENDS.size} ta).`);
+    + `video/rasm ${(MAX_MEDIA_BYTES / 1048576).toFixed(0)} MB gacha ko'riladi; do'stlar ro'yxatida: ${FRIENDS.size} ta; videosiga javob berilmaydiganlar: ${NO_VIDEO_USERS.size} ta).`);
   if (missing.length) console.warn(`Diqqat, sozlanmagan: ${missing.join(', ')}`);
 });
