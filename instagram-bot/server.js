@@ -24,7 +24,7 @@ const GEMINI_BASE_URL = env.GEMINI_BASE_URL || 'https://generativelanguage.googl
 const REPLY_DELAY_MINUTES = env.REPLY_DELAY_MINUTES ? Number(env.REPLY_DELAY_MINUTES) : 5;
 const REPLY_DELAY_MS = Math.max(0, REPLY_DELAY_MINUTES) * 60_000;
 const OWNER_PREFIX = '(Akkaunt egasi o\'zi yozgan)';
-// Video, reels va rasmlar Gemini'ga so'rov ichida yuboriladi. So'rov 20 MB dan oshmasligi kerak
+// Rasm, ovozli xabar va story Gemini'ga so'rov ichida yuboriladi. So'rov 20 MB dan oshmasligi kerak
 // (base64 hajmni ~1.33 barobar oshiradi), shuning uchun bitta javobdagi jami media 14 MB gacha.
 const MAX_MEDIA_BYTES = (env.MAX_MEDIA_MB ? Number(env.MAX_MEDIA_MB) : 14) * 1024 * 1024;
 // Bot ko'rib (eshitib) javob bera oladigan ilova turlari (Instagram webhook'dagi attachment type).
@@ -36,18 +36,17 @@ const MEDIA_LABELS = {
 };
 // Gemini audio/mp4 ni tanimaydi, lekin u m4a bilan bir xil format
 const AUDIO_MIME = { 'audio/mp4': 'audio/m4a', 'audio/x-m4a': 'audio/m4a', 'audio/mp4a-latm': 'audio/aac' };
-const VIDEO_TYPES = new Set(['video', 'ig_reel', 'reel']); // bularga ko'rgach ❤️ reaksiya qo'yiladi
+// Egasining iltimosi: video va reels'ga bot umuman javob bermaydi (na matn, na ❤️) — egasi o'zi javob beradi
+const VIDEO_TYPES = new Set(['video', 'ig_reel', 'reel']);
 // Instagram username'lari (yoki ID) ro'yxati, vergul bilan. Repozitoriy ochiq — ro'yxatlar faqat Render'da turadi.
 const userList = (value) => new Set((value ?? '').split(/[\s,]+/).map((s) => s.replace(/^@/, '').toLowerCase()).filter(Boolean));
 // Egasi bilan hazillashib so'kinishadigan yaqin do'stlar
 const FRIENDS = userList(env.DOSTLAR);
-// Egasining iltimosi: bu odamlar video/reels yuborsa, bot umuman javob bermaydi (na matn, na ❤️)
-const NO_VIDEO_USERS = userList(env.VIDEOGA_YOZMA);
 
 const MAX_TURNS = 12;        // har bir mijoz bo'yicha eslab qolinadigan oxirgi xabarlar soni
 const MAX_PART_LENGTH = 900; // Instagram bitta xabarga ~1000 belgi ruxsat beradi
 const FALLBACK_ANSWER = "Xabaringiz uchun rahmat! Tez orada javob beriladi.";
-const NON_TEXT_ANSWER = "Bunday xabarni hozircha ocha olmayman — matn, ovozli xabar, rasm yoki video yuboring, iltimos.";
+const NON_TEXT_ANSWER = "Bunday xabarni hozircha ocha olmayman — matn, ovozli xabar yoki rasm yuboring, iltimos.";
 
 // Repozitoriy ochiq bo'lgani uchun shaxsiy ma'lumotlarni Render'dagi BILIM o'zgaruvchisiga yozish mumkin —
 // u berilgan bo'lsa, bilim.md o'rniga o'sha ishlatiladi.
@@ -66,7 +65,7 @@ Qoidalar:
 - Sen sun'iy intellekt yordamchisan; so'rashsa yashirma.
 - Mavzudan tashqari gaplarga xushmuomala va qisqa javob ber.
 - Yozgan odam so'kinsa yoki haqorat qilsa: birinchi marta xotirjam, lekin aniq qilib nomaqbul so'z ishlatmaslikni so'ra (masalan: "Keling, nomaqbul so'zlarsiz gaplashaylik."). Suhbat tarixida bu haqda allaqachon aytgan bo'lsang va u yana so'kinsa yoki haqorat qilsa — endi yumshoq bo'lma: qisqa, keskin va kinoyali javob qaytar, o'zingni kamsittirib qo'yma. Lekin o'zing hech qachon so'kinma: behayo so'z, haqorat, ota-ona, millat yoki dinga tegadigan gap ishlatma.
-- Xabarga video, reels yoki rasm ilova qilingan bo'lsa, uni ko'rib chiq va do'stona, tabiiy munosabat bildir (kulgili bo'lsa kul, chiroyli yoki qiziq bo'lsa shuni ayt, unda savol bo'lsa javob ber). Videoni qayta hikoya qilma — bir-ikki gap yetarli. Media "ochib bo'lmadi" deb belgilangan bo'lsa, uni ko'ra olmaganingni qisqa ayt va mazmunini o'ylab topma.
+- Xabarga rasm yoki story ilova qilingan bo'lsa, uni ko'rib chiq va do'stona, tabiiy munosabat bildir (kulgili bo'lsa kul, chiroyli yoki qiziq bo'lsa shuni ayt, unda savol bo'lsa javob ber). Videoni qayta hikoya qilma — bir-ikki gap yetarli. Media "ochib bo'lmadi" deb belgilangan bo'lsa, uni ko'ra olmaganingni qisqa ayt va mazmunini o'ylab topma.
 - Ovozli xabar ilova qilingan bo'lsa, uni tinglab, aytilgan gapga xuddi yozib yuborilgandek javob ber. Uni so'zma-so'z qayta yozma.
 - "[Story'ga javob yozdi]" — odam akkauntdagi story'ga javob yozgan. Story ilova qilingan bo'lsa, uni ko'rib, odamning gapiga story mazmuniga mos javob ber.
 - Suhbat tarixida "${OWNER_PREFIX}" bilan boshlangan xabarlarni akkaunt egasining o'zi yozgan. Ularga zid gapirma va ularni takrorlama. Bu belgini o'z javobingda ishlatma. Ularning yozish uslubiga (so'zlar, qisqalik, norasmiylik) o'xshab yoz.
@@ -289,11 +288,7 @@ async function fetchUsername(senderId) {
     }
     const username = data.username.toLowerCase();
     // Kim qaysi ID ekanini logdan bilish uchun (har bir odam uchun bir marta)
-    const lists = [
-      ...(FRIENDS.has(username) ? ['do\'stlar ro\'yxatida, hazil-so\'kinish ruxsat'] : []),
-      ...(NO_VIDEO_USERS.has(username) ? ['videolariga javob berilmaydi'] : []),
-    ];
-    console.log(`${senderId} — @${data.username}${lists.length ? ` (${lists.join('; ')})` : ''}.`);
+    console.log(`${senderId} — @${data.username}${FRIENDS.has(username) ? ' (do\'stlar ro\'yxatida, hazil-so\'kinish ruxsat)' : ''}.`);
     return username;
   } catch (err) {
     console.warn(`Username aniqlanmadi (${senderId}): ${err.message}`);
@@ -396,23 +391,6 @@ function ensureRestored(accountId, senderId, item) {
       .catch((err) => console.warn(`Suhbat tarixi tiklanmadi (${senderId}): ${err.message}`)));
   }
   return restored.get(senderId);
-}
-
-// Ko'rilgan videoga ❤️ reaksiya. Ishlamasa ham matnli javob yuborilaveradi.
-async function reactLove(accountId, recipientId, messageId) {
-  try {
-    const res = await postToInstagram(accountId, {
-      recipient: { id: recipientId },
-      sender_action: 'react',
-      payload: { message_id: messageId, reaction: 'love' },
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      console.warn(`Reaksiya qo'yilmadi ${res.status}: ${JSON.stringify(data.error ?? data)}`);
-    }
-  } catch (err) {
-    console.warn(`Reaksiya qo'yilmadi: ${err.message}`);
-  }
 }
 
 function mediaOf(msg) {
@@ -519,28 +497,10 @@ async function downloadMedia(m, budget, fromPage = false) {
   }
 }
 
-// Egasining iltimosi: ketma-ket video tashlashsa, bot faqat birinchisiga bir marta yozadi.
-// Shu odamlarning videolariga bot allaqachon yozgan (server qayta ishga tushguncha eslab qolinadi).
-const videoCommented = new Set();
-
-const isVideoOnly = (items) => items.length > 0
-  && items.every((i) => !i.text && i.media.length > 0 && i.media.every((m) => VIDEO_TYPES.has(m.type)));
-
-// Kelgan xabar(lar)ga javob: video/rasmlar yuklab olinib, matn bilan birga Gemini'ga beriladi
+// Kelgan xabar(lar)ga javob: rasm/ovoz/story yuklab olinib, matn bilan birga Gemini'ga beriladi
 async function respond(accountId, senderId, items) {
-  if (isVideoOnly(items) && videoCommented.has(senderId)) {
-    // Matnsiz yana video: yozmaymiz, faqat ❤️. Video suhbat tarixiga yoziladi (keyin so'rasa, bot biladi).
-    console.log(`${senderId} yana video yubordi — bot yozmaydi, faqat ❤️ qo'yadi.`);
-    for (const item of items) if (item.mid) await reactLove(accountId, senderId, item.mid);
-    const turns = histories.get(senderId) ?? [];
-    turns.push({ role: 'user', text: items.flatMap(itemLines).join('\n') });
-    saveHistory(senderId, turns);
-    return;
-  }
-  if (items.some((i) => i.media.some((m) => VIDEO_TYPES.has(m.type)))) videoCommented.add(senderId);
   const lines = [];
   const mediaParts = [];
-  const watchedVideos = new Set();
   let budget = MAX_MEDIA_BYTES;
   for (const item of items) {
     const before = []; // story'ga javob belgisi gapdan oldin turadi
@@ -555,12 +515,10 @@ async function respond(accountId, senderId, items) {
       budget -= file.size;
       mediaParts.push({ inlineData: { mimeType: file.mimeType, data: file.data } });
       where.push(mediaLine(m));
-      if (VIDEO_TYPES.has(m.type) && item.mid) watchedVideos.add(item.mid);
     }
     lines.push(...before, ...(item.text ? [item.text] : []), ...after);
   }
   if (!lines.length) return sendMessage(accountId, senderId, NON_TEXT_ANSWER);
-  for (const mid of watchedVideos) await reactLove(accountId, senderId, mid);
   await replyTo(accountId, senderId, lines.join('\n'), mediaParts);
 }
 
@@ -666,11 +624,11 @@ async function handleEvent(body) {
             .map((a) => (a.payload ? `${a.type}[${Object.keys(a.payload).join(',')}]` : a.type)),
         ],
       };
-      // VIDEOGA_YOZMA ro'yxatidagi odamning videolari tashlab yuboriladi; faqat video bo'lsa — bot jim turadi
-      if (item.media.some((m) => VIDEO_TYPES.has(m.type)) && await inList(NO_VIDEO_USERS, senderId)) {
+      // Video va reels tashlab yuboriladi (egasi o'zi javob beradi); faqat video bo'lsa — bot jim turadi
+      if (item.media.some((m) => VIDEO_TYPES.has(m.type))) {
         item.media = item.media.filter((m) => !VIDEO_TYPES.has(m.type));
         if (!item.text && !item.media.length) {
-          console.log(`Xabar keldi: ${senderId} (ilova: ${item.kinds.join(', ')}) — VIDEOGA_YOZMA ro'yxatida, bot javob bermaydi.`);
+          console.log(`Xabar keldi: ${senderId} (ilova: ${item.kinds.join(', ')}) — video, bot javob bermaydi (egasi o'zi javob beradi).`);
           continue;
         }
       }
@@ -734,6 +692,6 @@ server.listen(PORT, () => {
   const missing = ['VERIFY_TOKEN', 'APP_SECRET', 'IG_ACCESS_TOKEN', 'GEMINI_API_KEY'].filter((k) => !env[k]);
   console.log(`Instagram AI-bot ${PORT}-portda ishlayapti (model: ${GEMINI_MODEL}, Graph API: ${GRAPH_BASE_URL}, `
     + `egasi yozishgan suhbatlarda uning javobi ${REPLY_DELAY_MINUTES} daqiqa kutiladi, boshqalarga darhol javob; `
-    + `video/rasm ${(MAX_MEDIA_BYTES / 1048576).toFixed(0)} MB gacha ko'riladi; do'stlar ro'yxatida: ${FRIENDS.size} ta; videosiga javob berilmaydiganlar: ${NO_VIDEO_USERS.size} ta).`);
+    + `rasm/ovoz/story ${(MAX_MEDIA_BYTES / 1048576).toFixed(0)} MB gacha ko'riladi; video va reels'ga javob berilmaydi; do'stlar ro'yxatida: ${FRIENDS.size} ta).`);
   if (missing.length) console.warn(`Diqqat, sozlanmagan: ${missing.join(', ')}`);
 });
